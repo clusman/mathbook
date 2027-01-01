@@ -341,7 +341,7 @@ export function mount(host, draw, still) {
   }
   function paint() {
     const px = host.clientWidth; if (!px) return;
-    scale = px > 560 ? Math.min(1.5, px / 480) : 1; const W = px / scale; now = draw(W); now.hands = still ? [] : now.hands || [];
+    scale = px > 1000 && innerHeight > 1000 ? Math.min(2, px / 667) : px > 560 ? Math.min(1.5, px / 480) : 1; const W = px / scale; now = draw(W); now.hands = still ? [] : now.hands || [];
     const w = Math.min(now.w || W, W); off = -(W - w) / 2;
     svg.setAttribute('viewBox', `${r1(off)} 0 ${r1(W)} ${r1(now.h)}`); svg.style.height = now.h * scale + 'px'; art.innerHTML = now.art;
     if (still) { const b = art.getBBox(); svg.setAttribute('viewBox', `${r1(b.x + (b.width - W) / 2)} ${r1(b.y - 3)} ${r1(W)} ${r1(b.height + 6)}`); svg.style.height = (b.height + 6) * scale + 'px'; }

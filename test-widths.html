@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Opens every page at 15 window widths and looks for squeezed or cut-off text. Only on port 8769, because it clicks through the app and would change real progress. --><pre id="out"></pre>
+<script type="module">
+import { STAGES } from './js/stages.js';
+if (location.port !== '8769') { document.getElementById('out').textContent = 'Run this on port 8769: python -m http.server 8769'; throw new Error('wrong port'); }
+const L = STAGES.flatMap(s => s.lessons || []), W = [320, 360, 412, 699, 700, 900, 959, 960, 1099, 1100, 1280, 1440, 1920, 2560, 3440], tick = () => new Promise(r => setTimeout(r, 0)), bad = [], low = {}; let n = 0;
+async function run(w) {
+  const f = document.createElement('iframe'); f.style.cssText = `width:${w}px;height:${w > 1900 ? 1300 : 900}px;border:0;position:absolute;left:0;top:3000px`; document.body.append(f);
+  await new Promise(r => { f.onload = r; f.src = 'index.html#/'; }); const d = f.contentDocument, win = f.contentWindow, q = s => [...d.querySelectorAll(s)]; while (!d.querySelector('.home')) await tick();
+  const go = async h => { win.location.hash = h; win.dispatchEvent(new win.HashChangeEvent('hashchange')); await tick(); };
+  const wide = (where, sel, min) => q(sel).forEach(e => { n++; const c = win.getComputedStyle(e), x = e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), need = Math.min(min, w - 50); low[sel] = Math.min(low[sel] ?? 1e9, x); if (x < need) bad.push(`${w}px ${where} ${sel}: ${Math.round(x)} < ${need}`); });
+  const flow = where => { n++; const m = d.getElementById('main'); if (m.scrollWidth > m.clientWidth + 1 || d.documentElement.scrollWidth > w) bad.push(`${w}px ${where}: sideways scroll ${m.scrollWidth}/${m.clientWidth}`);
+    q('h1,h2,.say p,.try span,.use,.ask,.q.words,.how li,.topics span b,.picks button,.go,.plain').forEach(e => { n++; if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth) bad.push(`${w}px ${where}: text sticks out of ${e.className || e.tagName} "${e.textContent.slice(0, 30)}"`); const b = e.getBoundingClientRect(); if (b.width && (b.left < -1 || b.right > w + 1)) bad.push(`${w}px ${where}: off screen "${e.textContent.slice(0, 30)}"`); }); };
+  await go('#/'); wide('home', '.next', 300); wide('home', '#map', 300); wide('home', '.stage', 300); flow('home');
+  for (const l of L) { for (let i = 0; i < l.steps.length; i++) { await go(`#/${l.id}/learn/${i}`); const at = `${l.id} step ${i + 1}`; wide(at, '.tell', 300); wide(at, '.say', 300); wide(at, '.see', 300); flow(at); }
+    for (let k = 1; k <= 3; k++) { await go(`#/${l.id}/practice/${k}`); wide(`${l.id} practice ${k}`, '.card', 300); flow(`${l.id} practice ${k}`); d.querySelector('#show').click(); await tick(); flow(`${l.id} answer ${k}`); } }
+  await go('#/review'); flow('review'); f.remove();
+}
+const t = performance.now(); await Promise.all(W.map(run));
+document.getElementById('out').textContent = `${n} checks at ${W.length} widths in ${Math.round(performance.now() - t)} ms, ${bad.length} problems\nnarrowest: ${JSON.stringify(low)}\n` + [...new Set(bad)].slice(0, 40).join('\n'); document.title = 'done';
+</script>

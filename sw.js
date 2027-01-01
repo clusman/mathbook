@@ -1,5 +1,5 @@
 // Offline cache (app shell). Network-first so updates show up; cache when offline.
-const PREFIX = 'mathbook-', VERSION = PREFIX + 'v1';
+const PREFIX = 'mathbook-', VERSION = PREFIX + 'v2';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/map.js', 'js/numbers.js', 'js/progress.js', 'js/quiz.js', 'js/stages.js', 'js/util.js', 'js/viz.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
