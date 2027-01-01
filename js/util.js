@@ -34,15 +34,16 @@ export function parse(text) {
   return { ...F(Number(t.replace('.', '')), 10 ** k), kind: k ? 'dec' : 'int', low: !k };
 }
 
-// ---- markup: {3/4} fraction · ^2 or ^(-1) power · √(9) root · **bold** · [a|text] coloured (a, b, c)
+// ---- markup: {3/4} fraction · ^2 or ^(-1) power · _(b) below the line · √(9) root · **bold** · [a|text] coloured (a, b, c)
 // A single small letter is a variable and gets italics, except a and i, which are also words: write $a for those and $x$y side by side.
+// A letter after a hard space (\u00a0) is a unit, as in 5 m, and stays upright.
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export function mk(s) {
-  return esc(s).replace(/\$([a-z])|[A-Za-z’']+/g, (w, v, i, all) => v || (/^[b-hj-z]$/.test(w) && all[i + 1] !== '|') ? `\u0001${v || w}\u0002` : w)
+  return esc(s).replace(/\$([a-z])|[A-Za-z’']+/g, (w, v, i, all) => v || (/^[b-hj-z]$/.test(w) && all[i + 1] !== '|' && all[i - 1] !== '\u00a0') ? `\u0001${v || w}\u0002` : w)
     .replace(/-(?=[\d{√(\u0001])/g, '−').replace(/ - /g, ' − ')
     .replace(/\{([^{}/]+)\/([^{}/]+)\}/g, (_, a, b) => { const plain = x => x.replace(/\[\w\|(.*?)\]/g, '$1'); return `<span class="fr"><i aria-hidden="true">${a}</i><i aria-hidden="true">${b}</i><em>${plain(a)}/${plain(b)}</em></span>`; })
     .replace(/√\(([^()]+)\)/g, '<span class="rt">√<u>$1</u></span>')
-    .replace(/\^\(([^()]+)\)/g, '<sup>$1</sup>').replace(/\^([\d?]+)/g, '<sup>$1</sup>')
+    .replace(/_\(([^()]+)\)/g, '<sub>$1</sub>').replace(/\^\(([^()]+)\)/g, '<sup>$1</sup>').replace(/\^([\d?]+)/g, '<sup>$1</sup>')
     .replace(/\[([abc])\|(.*?)\]/g, '<span class="$1">$2</span>')
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\u0001(.)\u0002/g, '<var>$1</var>');
 }

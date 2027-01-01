@@ -3,16 +3,9 @@
 //   type 'rel':  ans is a comparison ("x < 4")
 //   fields: several boxes, ans is a list; any: the order does not matter
 import { R, F, n, br, fr, val, gcd, lcm, clamp } from './util.js';
-import { V, num, seg, btn, range, s_, tx } from './kit.js';
+import { V, num, seg, btn, range, s_, tx, then, sg, nz, E, chainOf, plusOp } from './kit.js';
 
-const then = (eq, op) => `${eq}\u2003| ${op}`;                       // "3x = 12 | ÷ 3": what is done next to both sides
-const sg = b => `${b < 0 ? '−' : '+'} ${n(Math.abs(b))}`;            // "+ 5", "− 5"
-const nz = (lo, hi) => { for (;;) { const k = R.int(lo, hi); if (k) return k; } };
-const E = (ask, q, ans, o = {}) => ({ ask, q, type: 'expr', form: 'tidy', keys: ['x'], ans, miss: [], ...o });
 const find = (q, ans, hint, how, miss = [], pic) => ({ ask: 'Find x', q, ans, hint, how, miss, pic });
-const UNDO = { '+': '−', '−': '+', '×': '÷', '÷': '×' }, DO = { '+': (a, b) => a + b, '−': (a, b) => a - b, '×': (a, b) => a * b, '÷': (a, b) => a / b };
-const chainOf = (x, ...ops) => { let v = x; return ['chain', { v: [n(x), ...ops.map(([o, k]) => n(v = DO[o](v, k)))], ops: ops.map(([o, k]) => `${o} ${n(k)}`), back: ops.map(([o, k]) => `${UNDO[o]} ${n(k)}`) }]; };
-const plusOp = b => b < 0 ? ['−', -b] : ['+', b];
 // (p)(q) as an area; p, q: lists of [factor, letter]
 const AREA = { '': 3.1, x: 4.6 }, times = ([k, v = ''], [m, w = '']) => [k * m, v && w ? 'x^2' : v || w];
 const grid = (p, q) => { const side = (l, c) => l.map(t => [AREA[t[1] || ''], tx(t), t[1] ? 'a' : 'b' ]), rows = side(p), cols = side(q), all = l => l.reduce((a, b) => a + b[0], 0); return ['parts', { rows, cols, cells: p.map(a => q.map(b => [tx(times(a, b)), !a[1] === !b[1] ? 'Tc' : a[1] ? 'Tb' : 'Ta'])), mw: all(cols), mh: all(rows), tall: 62 * p.length + 10, left: 52 }]; };

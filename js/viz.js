@@ -348,6 +348,7 @@ export function mount(host, draw, still) {
     for (const [id, g] of els) if (!now.hands.some(h => h.id === id)) { g.remove(); els.delete(id); }
     for (const h of now.hands) { const g = els.get(h.id) || hand(h.id); g.setAttribute('transform', `translate(${r1(h.x)} ${r1(h.y)})`); g.setAttribute('class', 'hand ' + h.c + (g.classList.contains('held') ? ' held' : '')); g.setAttribute('aria-label', h.label); g.setAttribute('aria-valuenow', parseFloat(h.val) || 0); g.setAttribute('aria-valuetext', String(h.val)); }
   }
+  svg.addEventListener('click', e => { if (now?.tap && !e.target.closest('.hand')) now.tap(...at(e)); });
   const ro = new ResizeObserver(() => host.isConnected ? paint() : ro.disconnect()); ro.observe(host); paint();
   return paint;
 }
