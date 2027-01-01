@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1216" media="(prefers-color-scheme: dark)">
+<title>Mathbook</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <button class="icon" id="back" aria-label="Back to the map" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <span id="title">Mathbook</span>
+  <nav id="part" aria-label="Part of the topic" hidden></nav>
+  <button class="plain" id="more">Move progress</button>
+</header>
+<main id="main"></main>
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <h2 id="dlgTitle">Move progress</h2>
+  <p>Your progress is stored on this device only. Copy it here and paste it on the other one. Joining never loses a level.</p>
+  <button class="go" id="copy">Copy my progress</button>
+  <textarea id="code" rows="3" aria-label="Progress from another device" placeholder="Paste progress from another device"></textarea>
+  <p id="dlgNote" role="status"></p>
+  <div class="row"><button class="plain" id="paste">Join pasted progress</button><button class="plain" id="close">Close</button></div>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

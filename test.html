@@ -1,0 +1,105 @@
+<!doctype html><meta charset="utf-8"><title>Mathbook tests</title>
+<style>body{font:15px/1.5 system-ui;margin:24px;max-width:1100px}.bad{color:#c00}pre{white-space:pre-wrap}</style>
+<h1 id="sum">Running…</h1><pre id="out"></pre>
+<script type="module">
+import { R, F, parse, same, toF, mk, n, workOut, tokens, blocked, isOp } from './js/util.js';
+import * as V from './js/viz.js';
+import { STAGES } from './js/stages.js';
+import { make, judge } from './js/quiz.js';
+import { makeProgress, day, GAPS, clean } from './js/progress.js';
+const fails = new Map(); let count = 0;
+const ok = (c, what, more = '') => { count++; if (!c) { const f = fails.get(what) || { k: 0, more }; f.k++; fails.set(what, f); } };
+const near = (a, b) => Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+const num = x => typeof x === 'object' ? x.n / x.d : x;
+
+// Works out what the page shows, without looking at how the app made it.
+const js = s => s.replace(/\u202f/g, '').replace(/−/g, '-').replace(/×/g, '*').replace(/÷/g, '/').replace(/ of /g, '*').replace(/√\(([^()]+)\)/g, 'Math.sqrt($1)').replace(/\{([^{}/]+)\/([^{}/]+)\}/g, '(($1)/($2))').replace(/\^\(([^()]+)\)/g, '**($1)').replace(/\^(\d+)/g, '**$1').replace(/ : /g, '/').replace(/(\d+)%/g, '($1/100)');
+const ev = s => { const t = js(s); if (!/^[\d\s.+\-*/()]*$/.test(t.replace(/Math\.sqrt/g, ''))) throw new Error('cannot read ' + s); return Function('return ' + t)(); };
+function solve(q) {                                          // → true when q.ans is right
+  const a = num(q.ans), ask = q.ask || '', t = q.q, N = (ask + ' ' + t).replace(/\u202f/g, '').match(/\d+(\.\d+)?/g)?.map(Number) || [];
+  if (q.show) { const s = q.show[1].rows[0]; return near(a, s.segs[0].n / s.d); }
+  if (/greater/.test(ask)) { const [x, y] = t.split(' or ').map(ev); return x !== y && q.ans === (x > y ? 0 : 1); }
+  if (/sign belongs/.test(ask)) { const [x, y] = t.split(' ? ').map(ev); return q.pick[q.ans] === (near(x, y) ? '=' : x < y ? '<' : '>'); }
+  if (/remainder/.test(ask)) { let r = N[0]; while (r >= N[1]) r -= N[1]; return r === a; }
+  if (/full groups/.test(ask)) { let r = N[0], k = 0; while (r >= N[1]) { r -= N[1]; k++; } return k === a; }
+  if (/just below/.test(ask)) return a * a < N[0] && (a + 1) ** 2 > N[0];
+  if (/^Round/.test(ask)) { const k = /whole/.test(ask) ? 0 : N[0], v = ev(t), d = 10 ** k; return near(a, Math.round(v * d + 1e-7) / d); }
+  if (/^Increase/.test(ask)) return near(a, N[0] * (1 + N[1] / 100)); if (/^Decrease/.test(ask)) return near(a, N[0] * (1 - N[1] / 100));
+  if (/^How many percent/.test(ask)) return near(a, N[0] / N[1] * 100);
+  if (/^After a rise/.test(ask)) return near(a * (1 + N[0] / 100), N[1]); if (/^After a cut/.test(ask)) return near(a * (1 - N[0] / 100), N[1]);
+  if (/^Share/.test(ask)) { const u = N[0] / (N[1] + N[2]), s = [N[1] * u, N[2] * u]; return near(a, /larger/.test(t) ? Math.max(...s) : Math.min(...s)); }
+  if (/^The picture/.test(ask)) return near(a / N[2], N[1] / N[0]);
+  if (/songs|bars|tickets|seconds/.test(ask)) return near(a / N[2], N[1] / N[0]);
+  if (t.includes('?')) { const [l, r] = t.replace('(?)', '?').replace('^?', `^(${a})`).replace('?', `(${a})`).split(' = ').map(ev); return near(l, r); }
+  return near(a, ev(t));
+}
+const LESSONS = STAGES.flatMap(s => s.lessons || []), seen = {};
+const bad = s => /undefined|NaN|Infinity|null|\[object/.test(s);
+function picture(f, where, hands) {
+  for (const W of [300, 343, 560, 800]) {
+    let p; try { p = f(W); } catch (e) { ok(false, where + ': picture breaks', e.message); return; }
+    ok(!bad(p.art) && p.h > 20 && p.h < 480, where + ': picture is broken', `h ${p.h} ` + p.art.match(/.{30}(undefined|NaN|Infinity).{20}/)?.[0]);
+    ok((p.w || W) <= W + .5, where + ': picture is too wide', `${p.w} > ${W}`);
+    const box = [...p.art.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)"/g)]; ok(box.every(b => +b[1] >= -1 && +b[1] + +b[3] <= (p.w || W) + 1), where + ': a box sticks out', W);
+    for (const h of hands ? p.hands || [] : []) ok(h.x >= 0 && h.x <= (p.w || W) + 1 && h.y >= 0 && h.y <= p.h, where + ': a handle sticks out', `${h.id} ${h.x} ${h.y} of ${p.w || W} ${p.h}`);
+  }
+}
+const textOk = (s, where) => { ok(typeof s === 'string' && !bad(s), where + ': text is broken', s); const h = mk(s); ok(!/[{}]|\*\*|\^|\[[abc]\|/.test(h), where + ': markup left over', h); };
+
+R.seed(2027);
+for (const l of LESSONS) {
+  for (let lv = 1; lv <= 3; lv++) l.levels[lv - 1].forEach((g, k) => {
+    const where = `${l.id} level ${lv} kind ${k + 1}`, texts = new Set(); let sample;
+    for (let i = 0; i < 400; i++) {
+      let q; try { q = make(l, lv, k); } catch (e) { ok(false, where + ': maker breaks', e.message); break; }
+      sample ||= q; texts.add((q.ask || '') + q.q + JSON.stringify(q.show || ''));
+      const info = `${q.ask || ''} | ${q.q} | ${JSON.stringify(q.ans)}`;
+      let right; try { right = solve(q); } catch (e) { right = false; ok(false, where + ': solver', e.message + ' ' + info); } ok(right, where + ': WRONG ANSWER', info);
+      for (const t of [q.q, q.hint, ...q.how, ...(q.ask ? [q.ask] : []), ...q.miss.map(m => m[1])]) textOk(t, where);
+      ok(q.how.length > 0 && q.hint, where + ': no explanation', info);
+      if (q.pick) { ok(Number.isInteger(q.ans) && q.ans >= 0 && q.ans < q.pick.length, where + ': pick', info); ok(new Set(q.pick).size === q.pick.length, where + ': same options', info); continue; }
+      const a = toF(q.ans), typed = q.form === 'dec' || (a.d !== 1 && typeof q.ans === 'number') ? String(num(q.ans)) : a.d === 1 ? String(a.n) : `${a.n}/${a.d}`;
+      const t2 = q.show ? `${q.show[1].rows[0].segs[0].n}/${q.show[1].rows[0].d}` : typed; ok(judge(q, t2).ok, where + ': right answer refused', `${t2} ${info} ${JSON.stringify(judge(q, t2))}`);
+      ok(typed.length <= 14, where + ': too long to type', typed);
+      for (const m of q.miss) { const mm = toF(m[0]); ok(Number.isFinite(mm.n) && mm.d > 0, where + ': mistake value', info); const s = `${mm.n}/${mm.d}`; ok(mm.d === 0 || judge(q, s).ok === false, where + ': mistake accepted', s + info); }
+      if (i < 60) for (const p of [q.pic, q.show]) if (p) picture(W => V[p[0]](p[1], W), where);
+    }
+    (seen[l.id] ||= []).push(`L${lv}.${k + 1} (${texts.size} different)  ${sample?.ask || ''}  ${sample?.q}  →  ${sample?.pick ? sample.pick[sample.ans] : JSON.stringify(sample?.ans)}   [${sample?.how.join(' ; ')}]`); ok(texts.size >= 7, where + ': few different questions', texts.size);
+  });
+  // explanation steps: every control pushed to both ends and around at random
+  l.steps.forEach((st, i) => {
+    const where = `${l.id} step ${i + 1}`, s = structuredClone(st.s || {}); let asked = false;
+    const check = () => { textOk(st.say(s), where); if (st.game) return; let sets = []; const set = p => { Object.assign(s, p); st.fix?.(s); asked = true; }; picture(W => st.draw(s, set)(W), where, true); };
+    const set = p => { Object.assign(s, p); st.fix?.(s); check(); };
+    st.fix?.(s); check(); ok(!st.try || !st.try[1](s), where + ': task is done from the start');
+    if (st.game) { st.game.forEach((text, k) => { let t = tokens(text), guard = 0; while (t.length > 1 && guard++ < 9) { const j = t.findIndex((x, z) => isOp(x) && !blocked(t, z)), r = st.tap({ ...s, ts: t, i: k, done: 0 }, j); ok(r.ts, where + ': tap game stuck', text); t = r.ts; } ok(t.length === 1 && t[0] === ev(text), where + ': tap game result', text); }); return; }
+    let reached = false; const tick = () => { if (st.try?.[1](s)) reached = true; };
+    for (let r = 0; r < 300; r++) {
+      const c = st.ctl?.length && R.int(0, 2) ? R.pick(st.ctl) : null;
+      if (c?.type === 'num' || c?.type === 'range') { const by = typeof c.by === 'function' ? c.by(s) : c.by; set({ [c.k]: R.int(0, 9) ? Math.min(c.max, Math.max(c.min, s[c.k] + R.pick([-1, 1]) * by)) : R.flip() ? c.min : c.max }); }
+      else if (c?.type === 'seg') set({ [c.k]: R.pick(c.opts)[0] }); else if (c?.type === 'btn') set(c.act(s));
+      else { const p = st.draw(s, q => { Object.assign(s, q); st.fix?.(s); })(343), h = (p.hands || []).length ? R.pick(p.hands) : null; if (h) { R.flip() ? h.to(h.x + R.int(-60, 60), h.y + R.int(-60, 60)) : h.nudge(R.pick([-1, 1]), R.pick([0, 1])); check(); } }
+      tick();
+    }
+  });
+  textOk(l.use, l.id + ' use');
+}
+
+// typing
+for (const [t, v] of [['12', 12], ['-3', -3], ['−3', -3], ['0,5', .5], ['.5', .5], ['3/4', .75], [' 3 / 4 ', .75], ['1 1/2', 1.5], ['-1 1/2', -1.5], ['12 000', 12000], ['+7', 7], ['6/8', .75]]) ok(parse(t) && near(num(parse(t)), v), 'parse ' + t, JSON.stringify(parse(t)));
+for (const t of ['', 'a', '3/0', '1/2/3', '--2', '1.2.3', '/', '-', '.', '3/', '1e5']) ok(parse(t) === null, 'parse should refuse ' + t, JSON.stringify(parse(t)));
+ok(n(1234567) === '1\u202f234\u202f567' && n(-3) === '−3' && n(.1 + .2) === '0.3' && n(1234) === '1234', 'number text', n(1234567));
+ok(judge({ ans: F(2, 3), form: 'low', miss: [] }, '4/6').again && judge({ ans: F(2, 3), miss: [] }, '4/6').ok && judge({ ans: .75, form: 'dec', miss: [] }, '3/4').again && judge({ ans: 5, miss: [[6, 'x']] }, '6').why === 'x', 'judge');
+// order of operations against JavaScript
+for (let i = 0; i < 500; i++) { const o = () => R.pick(['+', '−', '×']), t = `${R.int(1, 9)} ${o()} (${R.int(1, 9)} ${o()} ${R.int(1, 9)}) ${o()} ${R.int(1, 9)} ${o()} ${R.int(1, 9)}`; ok(workOut(t).value === ev(t), 'workOut', t); }
+// progress
+const store = () => { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }; }, s1 = store(), A = makeProgress(s1);
+ok(!A.answer('add', 1, 1) && !A.answer('add', 1, 1) && !A.answer('add', 1, 0) && !A.answer('add', 1, 1), 'level passes too early'); ok(A.answer('add', 1, 1) && A.of('add').lv === 1 && A.of('add').due === day(1), 'level 1 passes', JSON.stringify(A.of('add')));
+ok(!A.answer('add', 1, 1), 'passes only once'); ok(A.due(['add']).length === 0, 'due too early'); A.reviewed('add', true); ok(A.of('add').due === day(GAPS[1]), 'review gap'); A.reviewed('add', false); ok(A.of('add').due === day(1) && A.of('add').box === 0, 'review reset');
+ok(makeProgress(s1).of('add').lv === 1 && makeProgress(s1).today() === 6, 'saved', makeProgress(s1).today()); const B = makeProgress(store()); B.answer('mul', 3, 1); for (let i = 0; i < 3; i++) B.answer('mul', 3, 1); ok(B.join(A.text()) && B.of('add').lv === 1 && B.of('mul').lv === 3, 'join'); ok(!B.join('hello') && !B.join('{"a":1}') && B.of('mul').lv === 3, 'join refuses');
+ok(clean({ L: { add: { lv: 99, r: 'x', due: '<b>' }, '<img>': { lv: 1 } } }).L.add.lv === 3 && Object.keys(clean({ L: { '<img>': { lv: 1 } } }).L).length === 0, 'clean'); ok(day(1, new Date(2027, 11, 31)) === '2028-01-01', 'day over new year');
+
+document.getElementById('sum').innerHTML = fails.size ? `<span class="bad">${fails.size} problems</span> in ${count} checks` : `All ${count} checks passed`;
+document.getElementById('out').textContent = [...fails].map(([w, f]) => `✗ ${w} (${f.k}×)  ${f.more}`).join('\n') + '\n\n' + Object.entries(seen).map(([id, l]) => id + '\n  ' + l.join('\n  ')).join('\n');
+window.done = true;
+</script>
