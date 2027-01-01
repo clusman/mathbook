@@ -3,7 +3,8 @@
 <h1 id="sum">Running…</h1><pre id="out"></pre>
 <script type="module">
 import { R, F, parse, same, toF, mk, n, workOut, tokens, blocked, isOp } from './js/util.js';
-import * as V from './js/viz.js';
+import * as V from './js/pics.js';
+import { read, equal, isTidy, notFactored, relation, letters } from './js/expr.js';
 import { STAGES } from './js/stages.js';
 import { make, judge } from './js/quiz.js';
 import { makeProgress, day, GAPS, clean } from './js/progress.js';
@@ -33,7 +34,34 @@ function solve(q) {                                          // → true when q.
   if (t.includes('?')) { const [l, r] = t.replace('(?)', '?').replace('^?', `^(${a})`).replace('?', `(${a})`).split(' = ').map(ev); return near(l, r); }
   return near(a, ev(t));
 }
-const LESSONS = STAGES.flatMap(s => s.lessons || []), seen = {};
+// The same for algebra: letters get values, and both sides or both forms have to agree.
+const alg = (s, e) => {
+  const t = js(s.replace(/\$/g, '').replace(/²/g, '^2').replace(/√\(/g, '@(')).replace(/\s/g, '').replace(/([\da-z)])(?=[a-z(@])/g, '$1*').replace(/(^|\()-/g, '$10-').replace(/[a-z]/g, c => { if (!(c in e)) throw new Error(`no value for ${c} in ${s}`); return `(${e[c]})`; }).replace(/@/g, 'Math.sqrt');
+  if (!/^[\d\s.+\-*/()e]*$/.test(t.replace(/Math\.sqrt/g, ''))) throw new Error('cannot read ' + s + ' as ' + t); return Function('return ' + t)();
+};
+const holds = (s, e) => { const [, l, op, r] = s.match(/^(.+?) ([<>≤≥=]) (.+)$/), x = alg(l, e), y = alg(r, e); return op === '=' ? near(x, y) : near(x, y) ? '≤≥'.includes(op) : '<≤'.includes(op) ? x < y : x > y; };
+const TRY = [{ x: 1.7, y: 2.9 }, { x: -3.1, y: .6 }, { x: 5.3, y: -4.4 }];
+function solveAlg(q) {
+  const ask = q.ask || '', t = q.q, a = typeof q.ans === 'object' && !Array.isArray(q.ans) ? num(q.ans) : q.ans, N = (ask + ' ' + t).match(/\d+/g)?.map(Number) || [], env = Object.fromEntries([...ask.matchAll(/\b([a-z]) = ([−-]?\d+)/g)].map(m => [m[1], +m[2].replace('−', '-')]));
+  if (q.show) { const s = q.show[1]; return q.pick[q.ans] === `x ${s.op} ${n(s.v)}`; }
+  if (/Solve for/.test(ask)) { const x = ask.match(/Solve for ([a-z])/)[1], [l, r] = t.split(' = '); return [1, 2, 3].every(k => { const e = {}; for (const c of new Set(t.replace(/[^a-z]/g, ''))) e[c] = 1.3 + (c.charCodeAt(0) * 13 * k) % 17 / 2; e[l] = alg(r, e); return near(alg(a, e), e[x]); }); }
+  if (/Find [a-z]\.$/.test(ask)) return holds(t, { ...env, [ask.match(/Find ([a-z])\.$/)[1]]: a });
+  if (/^Take x/.test(t)) return TRY.every(e => { let v = e.x; for (const [, w, k] of t.matchAll(/(multiply by|add|subtract) (\d+)/g)) v = w === 'add' ? v + +k : w === 'subtract' ? v - k : v * k; return near(v, alg(a, e)); });
+  if (q.type === 'expr') return TRY.every(e => near(alg(t, e), alg(a, e)));
+  if (q.type === 'rel') { for (let x = -80; x <= 80; x += .5) if (holds(t, { x }) !== holds(a, { x })) return false; return true; }
+  if (/^Does/.test(ask)) return holds(t, env) === (q.pick[a] === 'Yes');
+  if (/largest whole/.test(ask)) return Number.isInteger(a) && holds(t, { x: a }) && !holds(t, { x: a + 1 });
+  if (/^Find both/.test(ask)) return !near(num(a[0]), num(a[1])) && a.every(x => holds(t, { x: num(x) }));
+  if (/^Find x and y/.test(ask)) { const rows = t.split('\n'), c = rows.map(r => { const [l, s] = r.split(' = '), f = (x, y) => alg(l, { x, y }) - alg(s, { x, y }); return [f(1, 0) - f(0, 0), f(0, 1) - f(0, 0)]; }); return rows.length === 2 && rows.every(r => holds(r, { x: a[0], y: a[1] })) && Math.abs(c[0][0] * c[1][1] - c[0][1] * c[1][0]) > .01; }
+  if (/ cost /.test(ask)) return N.length === 6 && N[0] * a[0] + N[1] * a[1] === N[2] && N[3] * a[0] + N[4] * a[1] === N[5] && N[0] * N[4] !== N[1] * N[3];
+  if (/^How many solutions/.test(ask)) { const [l, r] = t.split(' = '), f = x => alg(l, { x }) - alg(r, { x }), c = f(0), p = (f(1) + f(-1)) / 2 - c, b = (f(1) - f(-1)) / 2, D = b * b - 4 * p * c; return q.pick[a] === (near(D, 0) || Math.abs(D) < 1e-9 ? 'One' : D > 0 ? 'Two' : 'None'); }
+  if (/rectangle/.test(ask)) return a > 0 && a * (a + N[1]) === N[0];
+  if (/^Find x/.test(ask)) return holds(t, { x: a }) && !holds(t, { x: a + 1 });
+  return near(a, alg(t, env));
+}
+const PAD = [...'0123456789−/+()²√<>≤≥ '], canType = q => { const list = new Set([...'0123456789−', ...(q.type === 'expr' ? '+/' : '/.'), ...q.keys.join('')]); return [...q.ans.replace(/\$/g, '').replace(/\{([^{}/]+)\/([^{}/]+)\}/g, '($1)/($2)').replace(/\^2/g, '²').replace(/\s/g, '').replace(/\((\w)\)/g, '$1')].every(c => list.has(c) || ('()'.includes(c) && list.has('('))); };
+// ?stage=algebra checks one stage only, ?stage=algebra&part=2/3 one third of it: open several at once to be done sooner.
+const args = new URLSearchParams(location.search), only = args.get('stage'), [part, of] = (args.get('part') || '1/1').split('/').map(Number), ALG = new Set(STAGES.find(s => s.id === 'algebra').lessons.map(l => l.id)), LESSONS = STAGES.filter(s => !only || s.id === only).flatMap(s => s.lessons || []).filter((_, i) => i % of === part - 1), seen = {};
 const bad = s => /undefined|NaN|Infinity|null|\[object/.test(s);
 function picture(f, where, hands) {
   for (const W of [300, 343, 560, 800]) {
@@ -44,7 +72,7 @@ function picture(f, where, hands) {
     for (const h of hands ? p.hands || [] : []) ok(h.x >= 0 && h.x <= (p.w || W) + 1 && h.y >= 0 && h.y <= p.h, where + ': a handle sticks out', `${h.id} ${h.x} ${h.y} of ${p.w || W} ${p.h}`);
   }
 }
-const textOk = (s, where) => { ok(typeof s === 'string' && !bad(s), where + ': text is broken', s); const h = mk(s); ok(!/[{}]|\*\*|\^|\[[abc]\|/.test(h), where + ': markup left over', h); };
+const textOk = (s, where) => { ok(typeof s === 'string' && !bad(s), where + ': text is broken', s); const h = mk(s); ok(!/[{}$\u0001\u0002]|\*\*|\^|\[[abc]\|/.test(h), where + ': markup left over', h); };
 
 R.seed(2027);
 for (const l of LESSONS) {
@@ -54,10 +82,18 @@ for (const l of LESSONS) {
       let q; try { q = make(l, lv, k); } catch (e) { ok(false, where + ': maker breaks', e.message); break; }
       sample ||= q; texts.add((q.ask || '') + q.q + JSON.stringify(q.show || ''));
       const info = `${q.ask || ''} | ${q.q} | ${JSON.stringify(q.ans)}`;
-      let right; try { right = solve(q); } catch (e) { right = false; ok(false, where + ': solver', e.message + ' ' + info); } ok(right, where + ': WRONG ANSWER', info);
+      let right; try { right = (ALG.has(l.id) ? solveAlg : solve)(q); } catch (e) { right = false; ok(false, where + ': solver', e.message + ' ' + info); } ok(right, where + ': WRONG ANSWER', info);
       for (const t of [q.q, q.hint, ...q.how, ...(q.ask ? [q.ask] : []), ...q.miss.map(m => m[1])]) textOk(t, where);
       ok(q.how.length > 0 && q.hint, where + ': no explanation', info);
       if (q.pick) { ok(Number.isInteger(q.ans) && q.ans >= 0 && q.ans < q.pick.length, where + ': pick', info); ok(new Set(q.pick).size === q.pick.length, where + ': same options', info); continue; }
+      if (q.type || q.fields) {
+        const word = v => { v = toF(v); return v.d === 1 ? String(v.n) : `${v.n}/${v.d}`; }, said = v => q.fields ? v.map(word) : v;
+        ok(judge(q, said(q.ans)).ok, where + ': right answer refused', `${info} ${JSON.stringify(judge(q, said(q.ans)))}`); if (q.keys) ok(canType(q), where + ': key missing', `${info} ${q.keys}`);
+        if (q.any) ok(judge(q, said([...q.ans].reverse())).ok, where + ': other order refused', info); if (q.type === 'expr') ok(q.ans.length <= 40, where + ': too long to type', q.ans);
+        for (const m of q.miss) ok(judge(q, said(m[0])).ok === false, where + ': mistake accepted', `${JSON.stringify(m[0])} ${info} ${JSON.stringify(judge(q, said(m[0])))}`);
+        if (q.type === 'expr' && !q.target && q.form) ok(!judge(q, q.q).ok, where + ': the question itself counts as the answer', info);
+        if (i < 60) for (const p of [q.pic, q.show]) if (p) picture(W => V[p[0]](p[1], W), where); continue;
+      }
       const a = toF(q.ans), typed = q.form === 'dec' || (a.d !== 1 && typeof q.ans === 'number') ? String(num(q.ans)) : a.d === 1 ? String(a.n) : `${a.n}/${a.d}`;
       const t2 = q.show ? `${q.show[1].rows[0].segs[0].n}/${q.show[1].rows[0].d}` : typed; ok(judge(q, t2).ok, where + ': right answer refused', `${t2} ${info} ${JSON.stringify(judge(q, t2))}`);
       ok(typed.length <= 14, where + ': too long to type', typed);
@@ -92,6 +128,19 @@ ok(n(1234567) === '1\u202f234\u202f567' && n(-3) === '−3' && n(.1 + .2) === '0
 ok(judge({ ans: F(2, 3), form: 'low', miss: [] }, '4/6').again && judge({ ans: F(2, 3), miss: [] }, '4/6').ok && judge({ ans: .75, form: 'dec', miss: [] }, '3/4').again && judge({ ans: 5, miss: [[6, 'x']] }, '6').why === 'x', 'judge');
 // order of operations against JavaScript
 for (let i = 0; i < 500; i++) { const o = () => R.pick(['+', '−', '×']), t = `${R.int(1, 9)} ${o()} (${R.int(1, 9)} ${o()} ${R.int(1, 9)}) ${o()} ${R.int(1, 9)} ${o()} ${R.int(1, 9)}`; ok(workOut(t).value === ev(t), 'workOut', t); }
+// reading and comparing expressions
+const same2 = (a, b) => { const x = read(a), y = read(b); return !!x && !!y && equal(x, y); };
+for (const [a, b] of [['3x+5', '5 + 3x'], ['2(x+3)', '2x+6'], ['(x+1)(x-1)', 'x²−1'], ['x^2', 'x*x'], ['{x/2}', '0,5x'], ['-x^2', '-(x^2)'], ['(y-b)/m', '{y − b/m}'], ['3·x:2', '1.5x'], ['√(4x^2)', '2x'], ['2x(x+1)', '2x^2+2x'], ['−(x−3)', '3−x'], ['X+1', 'x+1']]) ok(same2(a, b), 'equal: ' + a, b);
+for (const [a, b] of [['3x+5', '8x'], ['(x+3)^2', 'x^2+9'], ['x/2y', 'x'], ['√(x)+1', '√(x+1)'], ['x−y', 'y−x'], ['-x^2', '(-x)^2']]) ok(!same2(a, b), 'not equal: ' + a, b);
+for (const t of ['', '3x+', '(x+1', 'x)', '2**x', '3x=5', 'x^y', '+-', 'x+1)(', '#', '()']) ok(read(t) === null, 'read should refuse ' + t);
+for (const [t, y] of [['3x+5', 1], ['5+3x', 1], ['-x', 1], ['x^2+2x-1', 1], ['x/2+1', 1], ['3x+2+1', 0], ['2x+x', 0], ['2*3x', 0], ['3(x+1)', 0], ['x*x', 0], ['x+0', 0], ['7', 1]]) ok(isTidy(read(t)) === !!y, 'tidy ' + t);
+for (const [t, w, y] of [['3(2x+3)', '3(2x+3)', 1], ['(2x+3)*3', '3(2x+3)', 1], ['6x+9', '3(2x+3)', 0], ['x(6x+9)', '3x(2x+3)', 0], ['(x+2)(x+3)', '(x+2)(x+3)', 1], ['(x+3)(x+3)', '(x+3)^2', 1], ['(2x+4)(x+3)', '2(x+2)(x+3)', 0], ['6(x+1.5)', '3(2x+3)', 0], ['-3(2-x)', '3(x−2)', 1]]) ok(!notFactored(read(t), read(w)) === !!y, 'factored ' + t, notFactored(read(t), read(w)));
+for (const [t, w] of [['x<4', 'x < 4'], ['4>x', 'x < 4'], ['x >= -2', 'x ≥ −2'], ['-2 <= x', 'x ≥ −2'], ['x=<1/2', 'x ≤ 0.5']]) { const a = relation(t), b = relation(w); ok(a && b && a.op === b.op && same(a.v, b.v), 'relation ' + t, JSON.stringify(a)); }
+for (const t of ['x', 'x<', '<3', 'x<y', '2x<4', 'x=3', '1<x<3', '']) ok(relation(t) === null, 'relation should refuse ' + t);
+{ const q = { type: 'expr', form: 'tidy', keys: ['x'], ans: '5x + 6', miss: [['11x', 'kinds']] }; ok(judge(q, '6+5x').ok && judge(q, '3x+2x+6').again && judge(q, '11x').why === 'kinds' && judge(q, 'x5+6').again && judge(q, '5y+6').again && judge(q, '5x+').again && judge(q, '5x+7').ok === false, 'judge expr'); }
+{ const q = { type: 'expr', target: 'x', keys: ['y', '(', ')', '/'], ans: '{y − 5/3}', miss: [] }; ok(judge(q, '(y-5)/3').ok && judge(q, 'x=(y-5)/3').ok && judge(q, 'y-5/3').ok === false && judge(q, '(x-5)/3').again, 'judge formula'); }
+{ const q = { type: 'expr', target: 't', keys: ['d', 'v', 'k', '/'], ans: '{d/2v}', miss: [] }; ok(judge(q, 'd/2v').ok && judge(q, 'd/(2v)').ok, 'judge d/2v'); }
+{ const q = { fields: ['x', 'or x'], any: 1, ans: [3, -5], miss: [] }; ok(judge(q, ['-5', '3']).ok && judge(q, ['3', '3']).why.includes('twice') && judge(q, ['3', '5']).why.includes('One') && judge(q, ['3', 'a']).again, 'judge both'); }
 // progress
 const store = () => { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }; }, s1 = store(), A = makeProgress(s1);
 ok(!A.answer('add', 1, 1) && !A.answer('add', 1, 1) && !A.answer('add', 1, 0) && !A.answer('add', 1, 1), 'level passes too early'); ok(A.answer('add', 1, 1) && A.of('add').lv === 1 && A.of('add').due === day(1), 'level 1 passes', JSON.stringify(A.of('add')));

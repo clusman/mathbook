@@ -3,16 +3,9 @@
 //   step:     { t, s: start values, say(s) → text, draw(s, set) → picture, ctl: controls, try: [task, done(s)] }
 //   question: { q, ask?, ans, pick?, form?: 'low' | 'dec' | 'frac', show?, hint, how: [lines], pic?, miss: [[wrong answer, why]] }
 import { R, F, n, br, fr, val, gcd, lcm, same, workOut, tokens, doOp, blocked, isOp } from './util.js';
-import * as viz from './viz.js';
+import { V, num, seg, btn, range, s_ } from './kit.js';
 
-const V = Object.fromEntries(Object.entries(viz).map(([k, f]) => [k, p => W => f(p, W)]));   // V.name(values) → picture waiting for its width
-
-const num = (k, label, min, max, by = 1) => ({ type: 'num', k, label, min, max, by });
-const seg = (k, opts) => ({ type: 'seg', k, opts });
-const btn = (label, act) => ({ type: 'btn', label, act });
-const range = (k, label, min, max, by = 1, show) => ({ type: 'range', k, label, min, max, by, show });
 const sum = list => list.reduce((a, b) => a + b, 0);
-const s_ = (k, one, many = one + 's') => `${n(k)} ${k === 1 ? one : many}`;
 
 // ---------------------------------------------------------------- adding, subtracting
 const bridge = (a, b) => { const u = 10 - a % 10; return u < 10 && u < b ? [u, b - u] : [b]; };
@@ -98,7 +91,7 @@ const rest = (a, b) => ({ ask: 'What is the remainder?', q: `${a} ÷ ${b}`, ans:
 const whole = (a, b) => ({ ask: 'How many full groups?', q: `${a} in groups of ${b}`, ans: Math.floor(a / b), miss: [[Math.floor(a / b) + 1, 'The last group is not full.'], [a % b, 'That is what is left over.']], hint: `Count up: ${b}, ${2 * b}, ${3 * b} …`, how: [`${Math.floor(a / b)} × ${b} = ${a - a % b}, and ${a % b} are left over`], pic: ['groups', { n: a, k: b }] });
 const div = {
   id: 'div', name: 'Dividing', line: 'How many groups fit, and what is left',
-  use: 'Programs write the remainder as a % b. Step 13 in bars of 4 steps: 13 % 4 = 1, so it falls on position 1.',
+  use: 'Programs write the remainder as x % y. Step 13 in bars of 4 steps: 13 % 4 = 1, so it falls on position 1.',
   steps: [
     { t: 'How many groups fit?', s: { n: 24, k: 6 }, ctl: [num('n', 'Dots', 1, 40), num('k', 'Group size', 2, 10)], say: s => { const q = Math.floor(s.n / s.k), r = s.n % s.k; return `${s_(s.n, 'dot')} in groups of ${s.k}: [c|${s_(q, 'full group')}]${r ? `, and [b|${r}] left over. The left-over is the **remainder**` : ', nothing left over'}.\n**${s.n} ÷ ${s.k} = [c|${q}]${r ? ` remainder [b|${r}]` : ''}**`; }, draw: s => V.groups({ ...s, max: 40 }), try: ['Find a number of dots that leaves 1 over in groups of 5.', s => s.k === 5 && s.n % 5 === 1] },
     { t: 'Dividing undoes multiplying', s: { A: 42, r: 6, c: 4 }, ctl: [btn('New numbers', () => { const r = R.int(3, 8), w = R.int(3, 11); return { r, A: r * w, c: w > 4 ? 2 : w + 2 }; })], say: s => `${s.r} rows should hold **${s.A}** squares. How wide must they be?\nNow: [a|${s.r}] × [b|${s.c}] = [c|${s.r * s.c}]${s.r * s.c === s.A ? `. So **${s.A} ÷ ${s.r} = ${s.c}**` : s.r * s.c < s.A ? ', too few' : ', too many'}.\nWith 0 rows no width would ever work. That is why nothing can be divided by zero.`, draw: (s, set) => V.rect({ r: s.r, c: s.c, R: 8, C: 12, fix: 1, set: (r, c) => set({ c }) }), try: ['Drag until the area fits.', s => s.r * s.c === s.A] },

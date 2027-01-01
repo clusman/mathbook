@@ -1,9 +1,10 @@
 // The whole road. Stages with `lessons` are ready; `plan` lists the topics still to be written.
 import { numbers } from './numbers.js';
+import { algebra } from './algebra.js';
 
 export const STAGES = [
   { id: 'numbers', name: 'Numbers', about: 'Everything later is built from this.', lessons: numbers },
-  { id: 'algebra', name: 'Algebra', about: 'Working with numbers you do not know yet.', plan: ['Letters for numbers', 'Tidying up expressions', 'Brackets', 'Equations as a balance', 'Equations with fractions', 'Rearranging formulas', 'Inequalities', 'Two unknowns', 'Factoring', 'Quadratic equations'] },
+  { id: 'algebra', name: 'Algebra', about: 'Working with numbers you do not know yet.', lessons: algebra },
   { id: 'functions', name: 'Functions', about: 'Rules you can see as a curve.', plan: ['Coordinates and graphs', 'Straight lines', 'What a function is', 'Shifting and stretching curves', 'Parabolas', 'Exponential growth', 'Logarithms', 'Undoing a function'] },
   { id: 'trig', name: 'Trigonometry', about: 'Angles, circles and waves.', plan: ['Angles and radians', 'Pythagoras', 'Sine, cosine, tangent', 'The unit circle', 'From circle to wave', 'Finding the angle back', 'Useful identities'] },
   { id: 'stats', name: 'Statistics', about: 'Chance, and reading data.', plan: ['Averages', 'Spread', 'Reading charts', 'Probability', 'Counting possibilities', 'If this, then that', 'Distributions', 'The bell curve', 'Correlation'] },

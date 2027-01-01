@@ -10,7 +10,7 @@ const $ = (s, el = document) => el.querySelector(s), main = $('#main');
 const P = makeProgress(localStorage), LESSONS = STAGES.flatMap(s => s.lessons || []), IDS = LESSONS.map(l => l.id), byId = Object.fromEntries(LESSONS.map(l => [l.id, l]));
 const lines = s => s.split('\n').map(l => `<p>${mk(l)}</p>`).join('');
 const go = hash => { location.hash = hash; };
-let onKey = null, stage = 'numbers';
+let onKey = null, stage = '';
 
 // ---------------------------------------------------------------- the map page
 function suggestion() {                                       // the topic to go on with
@@ -20,17 +20,17 @@ function suggestion() {                                       // the topic to go
 const ring = lv => `<svg class="ring" viewBox="0 0 36 36" aria-hidden="true">${[0, 1, 2].map(i => `<circle cx="18" cy="18" r="14" pathLength="120" stroke-dasharray="32 88" stroke-dashoffset="${26 - i * 40}" class="${i < lv ? 'on' : ''}"/>`).join('')}${lv === 3 ? '<path d="M12 18.5l4 4 8-9"/>' : ''}</svg>`;
 const LEVEL = ['Not started', 'Level 1 passed', 'Level 2 passed', 'Finished'];
 function home() {
-  const due = P.due(IDS), next = suggestion(), today = P.today(), a = next && P.of(next.id);
+  const due = P.due(IDS), next = suggestion(); stage ||= STAGES.find(s => s.lessons?.includes(next))?.id || STAGES.filter(s => s.lessons).at(-1).id; const today = P.today(), a = next && P.of(next.id);
   main.innerHTML = `<div class="home">
     <section class="next">
-      ${next ? `<div><p class="over">${a.t ? 'Go on with' : P.last ? 'Next topic' : 'Start here'}</p><h1>${next.name}</h1><p>${next.line}</p></div><div class="pic" id="nextPic"></div>` : '<div><h1>All of Numbers is finished</h1><p>Short reviews keep it fresh. Algebra is the next stage to be written.</p></div>'}
+      ${next ? `<div><p class="over">${a.t ? 'Go on with' : P.last ? 'Next topic' : 'Start here'}</p><h1>${next.name}</h1><p>${next.line}</p></div><div class="pic" id="nextPic"></div>` : `<div><h1>Everything so far is finished</h1><p>Short reviews keep it fresh. ${STAGES.find(s => !s.lessons)?.name || 'Nothing'} is the next stage to be written.</p></div>`}
       <div class="row">${due.length ? `<button class="go" data-go="#/review">Review ${due.length} ${due.length === 1 ? 'topic' : 'topics'}</button>` : ''}${next ? `<button class="${due.length ? 'plain' : 'go'}" data-go="#/${next.id}/${a.step >= next.steps.length - 1 ? 'practice' : 'learn/' + a.step}">${a.t ? 'Continue' : 'Start'}</button>` : ''}${today ? `<span>${today} ${today === 1 ? 'question' : 'questions'} today</span>` : ''}</div>
     </section>
     <section class="road"><h2>Your road</h2><div id="map"></div></section>
     <section class="stage" id="stage"></section>
   </div>`;
   if (next) { const st = next.steps[0], s = { ...st.s }; mount($('#nextPic'), W => st.draw(s, () => {})(W), true); }
-  const box = $('#map'), share = IDS.reduce((t, id) => t + P.of(id).lv, 0) / IDS.length / 3;
+  const box = $('#map'), share = Object.fromEntries(STAGES.map(s => [s.id, (s.lessons || []).reduce((t, l) => t + P.of(l.id).lv, 0) / (s.lessons?.length || 1) / 3]));
   const paint = () => { const at = document.activeElement?.dataset?.stage; box.innerHTML = drawMap(box.clientWidth, STAGES, share, stage); if (at) $(`[data-stage=${at}]`, box)?.focus({ preventScroll: true }); };
   const ro = new ResizeObserver(() => box.isConnected ? paint() : ro.disconnect()); ro.observe(box); paint();
   const choose = e => { const g = e.target.closest?.('[data-stage]'); if (!g) return; stage = g.dataset.stage; paint(); list(); $('#stage').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
@@ -88,7 +88,8 @@ function control(host, c, s, set) {
     el.innerHTML = `<label><span>${c.label}</span><input type="range" min="${c.min}" max="${c.max}" step="${c.by}"><output></output></label>`; const r = $('input', el); r.oninput = () => set({ [c.k]: +r.value });
     return () => { r.value = s[c.k]; $('output', el).textContent = c.show ? c.show(s[c.k]) : n(s[c.k]); };
   }
-  el.innerHTML = `<button class="plain">${c.label}</button>`; el.firstChild.onclick = () => set(c.act(s)); return () => {};
+  el.innerHTML = '<button class="plain"></button>'; const b = el.firstChild; b.onclick = () => set(c.act(s));
+  return () => { b.textContent = typeof c.label === 'function' ? c.label(s) : c.label; b.disabled = !!c.off?.(s); };
 }
 // A sum to tap through, one sign at a time.
 function game(host, st, s, set) {

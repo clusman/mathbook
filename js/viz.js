@@ -2,13 +2,13 @@
 // Colours: a = first number, b = second number, c = result. Classes: F solid, T tint, S line.
 import { n, clamp } from './util.js';
 
-const r1 = x => Math.round(x * 10) / 10;
-const text = (x, y, s, c = '') => `<text x="${r1(x)}" y="${r1(y)}" class="${c}">${s}</text>`;
-const rc = (x, y, w, h, c, r = 0) => `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(Math.max(0, w))}" height="${r1(Math.max(0, h))}" rx="${r}" class="${c}"/>`;
-const ln = (x1, y1, x2, y2, c) => `<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" class="${c}"/>`;
-const dot = (x, y, r, c) => `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r}" class="${c}"/>`;
+export const r1 = x => Math.round(x * 10) / 10;
+export const text = (x, y, s, c = '') => `<text x="${r1(x)}" y="${r1(y)}" class="${c}">${s}</text>`;
+export const rc = (x, y, w, h, c, r = 0) => `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(Math.max(0, w))}" height="${r1(Math.max(0, h))}" rx="${r}" class="${c}"/>`;
+export const ln = (x1, y1, x2, y2, c) => `<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" class="${c}"/>`;
+export const dot = (x, y, r, c) => `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r}" class="${c}"/>`;
 const pow = (b, e) => `${b}<tspan dy="-6" font-size="11">${n(e)}</tspan>`;
-const nice = (span, room) => { for (let k = 1; ; k *= 10) for (const m of [1, 2, 5]) if (span / (m * k) <= room) return m * k; };
+export const nice = (span, room) => { for (let k = 1; ; k *= 10) for (const m of [1, 2, 5]) if (span / (m * k) <= room) return m * k; };
 
 // ---- number line with jumps. open: only the stops are marked, not to scale.
 // drag: [{ v, c, label, min, max, set }]
