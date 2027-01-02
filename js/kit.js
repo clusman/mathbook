@@ -21,3 +21,8 @@ export const E = (ask, q, ans, o = {}) => ({ ask, q, type: 'expr', form: 'tidy',
 const UNDO = { '+': '−', '−': '+', '×': '÷', '÷': '×' }, DO = { '+': (a, b) => a + b, '−': (a, b) => a - b, '×': (a, b) => a * b, '÷': (a, b) => a / b };
 export const chainOf = (x, ...ops) => { let v = x; return ['chain', { v: [n(x), ...ops.map(([o, k]) => n(v = DO[o](v, k)))], ops: ops.map(([o, k]) => `${o} ${n(k)}`), back: ops.map(([o, k]) => `${UNDO[o]} ${n(k)}`) }]; };
 export const plusOp = b => b < 0 ? ['−', -b] : ['+', b];
+export const pt = (x, y) => `(${n(x)}, ${n(y)})`, col = (c, t) => `[${c}|${t}]`;
+export const where = (ask, x, y, o) => ({ ask, q: '', fields: ['x', 'y'], ans: [x, y], miss: [], ...o });                       // a question with the answer (x, y)
+export const swapped = (x, y) => [[y, x], 'The numbers are right, but swapped: x goes across, y goes up.'];
+export const until = make => { for (;;) { const q = make(); if (q) return q; } };                                              // try again until something comes out
+export const round = v => Number(v.toFixed(2)), isish = v => Math.abs(v - round(v)) < 1e-9 ? '=' : '≈';

@@ -3,6 +3,7 @@
 import { n, clamp } from './util.js';
 import { r1, rc, ln, dot } from './viz.js';
 import { T, plane } from './viz-algebra.js';
+import { circle } from './viz-trig.js';
 
 const arrow = (x1, y1, x2, y2, c, cut = 0) => { const a = Math.atan2(y2 - y1, x2 - x1), ex = x2 - Math.cos(a) * cut, ey = y2 - Math.sin(a) * cut, p = (k, d) => `${r1(ex - Math.cos(a + d) * k)} ${r1(ey - Math.sin(a + d) * k)}`; return ln(x1, y1, ex - Math.cos(a) * 6, ey - Math.sin(a) * 6, `S${c} w3`) + `<path d="M${r1(ex)} ${r1(ey)}L${p(13, .42)}L${p(13, -.42)}z" class="F${c}"/>`; };
 
@@ -66,12 +67,15 @@ export function scales(p, W) {
 }
 
 // ---- a graph as the answer: points to drag, and the line or curve that goes with them
-// kind 'point' · 'line' (through two points) · 'para' (a(x − c)² + d with the top or bottom at the point); over: settled
+// kind 'point' · 'line' (through two points) · 'para' (a(x − c)² + d with the top or bottom at the point) · 'circle' (the angle, in steps of by)
+// 'wave' (a sine with its first top at the point; lim: how far that may go, by: steps); over: settled
 export function plot(p, W) {
-  const [P, Q] = p.pts, curves = [...(p.curves || [])], col = p.over || 'a';
+  const [P, Q] = p.pts, curves = [...(p.curves || [])], col = p.over || 'a', lim = p.lim || [p.x, p.y];
+  if (p.kind === 'circle') return circle({ ...p, pts: [], d: P[0], arc: 1, c: col, tap: 1, set: p.over || !p.set ? undefined : d => p.set([[d, 0]]) }, W);
+  if (p.kind === 'wave') curves.push({ f: x => P[1] * Math.sin(Math.PI / 2 * x / P[0]), k: col });
   if (p.kind === 'line' && P[0] !== Q[0]) { const m = (Q[1] - P[1]) / (Q[0] - P[0]); curves.push({ c: [0, m, P[1] - m * P[0]], k: col }); }
   if (p.kind === 'para') curves.push({ c: [p.a, -2 * p.a * P[0], p.a * P[0] ** 2 + P[1]], k: col });
-  const pts = p.pts.map(([x, y]) => ({ x, y, c: col })), set = i => (x, y) => p.set(p.pts.map((q, j) => i === j ? [clamp(x, ...p.x), clamp(y, ...p.y)] : q));
+  const pts = p.pts.map(([x, y]) => ({ x, y, c: col, by: p.by })), set = i => (x, y) => p.set(p.pts.map((q, j) => i === j ? [clamp(x, ...lim[0]), clamp(y, ...lim[1])] : q));
   const pic = plane({ ...p, curves, pts: [...(p.marks || []), ...(p.over ? pts : [])], hands: p.over || !p.set ? [] : pts.map((q, i) => ({ ...q, label: p.pts.length > 1 ? `Point ${i + 1}` : 'Point', val: `${n(q.x)}, ${n(q.y)}`, set: set(i) })) }, W);
   if (pic.hands.length) pic.tap = (x, y) => pic.hands.reduce((a, b) => Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a).to(x, y);   // a click on the grid moves the nearest point there
   return pic;

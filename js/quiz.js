@@ -3,11 +3,13 @@ import { R, mk, n, val, parse, same, toF, esc } from './util.js';
 import { read, letters, equal, isTidy, notFactored, relation, unclear, turn } from './expr.js';
 import * as V from './pics.js';
 
-const bare = t => String(t).replace(/^\s*[a-z]\s*(\([a-z]\)\s*)?=/i, '');   // "x = 5" → " 5", "f(x) = 2x" → " 2x"
+const bare = t => String(t).replace(/^\s*[a-z]\s*(\([a-z]\)\s*)?=/i, '').replace(/°\s*$/, '');   // "x = 5" → " 5", "f(x) = 2x" → " 2x"
 const sameList = (q, a, b) => a.every((v, i) => same(v, b[i])) || (q.any && a.every((v, i) => same(v, b[b.length - 1 - i])));
 const sameRel = (a, b) => a.op === b.op && same(a.v, b.v);
+// near: how far off an answer may be when the numbers in the question were rounded, and somebody used a calculator instead.
+const close = (q, v) => !!q.near && Math.abs((v.n / v.d || +v || 0) - (q.ans.d ? q.ans.n / q.ans.d : q.ans)) <= q.near;
 // Does the value v (written the way q.ans is) mean the same as the answer?
-const right = (q, v) => q.type === 'plot' ? q.plot.kind !== 'line' && v[0] === q.ans[0] && v[1] === q.ans[1] : q.type === 'expr' ? equal(read(v), read(q.ans)) : q.type === 'rel' ? sameRel(relation(v), relation(q.ans)) : q.fields ? sameList(q, v, q.ans) : same(v, q.ans);
+const right = (q, v) => q.type === 'plot' ? q.plot.kind !== 'line' && v[0] === q.ans[0] && v[1] === q.ans[1] : q.type === 'expr' ? equal(read(v), read(q.ans)) : q.type === 'rel' ? sameRel(relation(v), relation(q.ans)) : q.fields ? sameList(q, v, q.ans) : same(v, q.ans) || close(q, v);
 
 // A question of this level; `kind` asks for a certain sort again, `last` is the one not to repeat.
 export function make(lesson, level, kind, last = '') {
@@ -30,13 +32,14 @@ export function judge(q, text) {
     if (q.form === 'frac' && a.kind !== 'frac') return { again: 'The amount is right. Now as a fraction, such as 3/4.' };
     return { ok: true, note: a.kind === 'frac' && !a.low && !q.form ? `In its simplest form: ${val(toF(q.ans))}` : '' };
   }
+  if (close(q, a)) return { ok: true, note: `With the rounded numbers from the question: ${shown(q, q.ans)}` };
   return { ok: false, why: q.miss.find(m => same(m[0], a))?.[1] || '' };
 }
 function judgeExpr(q, text) {
   if (unclear(text)) return { again: 'A digit right behind a letter is unclear. Write 2x for two times x, and x^2 for a square.' };
   const body = bare(text), e = read(body), tight = read(body, true), may = q.keys.filter(k => /^[a-z]$/.test(k));
-  if (!e) return { again: `I cannot read that. Is every bracket closed? An example: ${q.target ? `(${may[0]} + ${may[1] || 2})/3` : '3x + 5'}.` };
-  const odd = [...letters(e)].find(l => !may.includes(l)); if (odd) return { again: odd === q.target ? `$${odd} is what you are looking for, so it cannot be in the answer.` : `There is no $${odd} here. Use ${may.map(l => '$' + l).join(', ')}.` };
+  if (!e) return { again: `I cannot read that. Is every bracket closed? An example: ${q.target ? `(${may[0]} + ${may[1] || 2})/3` : q.keys.includes('π') ? '2π/3' : may.length ? '3x + 5' : '√(3)/2'}.` };
+  const odd = [...letters(e)].find(l => !may.includes(l)); if (odd) return { again: odd === q.target ? `$${odd} is what you are looking for, so it cannot be in the answer.` : `There is no $${odd} here.${may.length ? ` Use ${may.map(l => '$' + l).join(', ')}.` : ''}` };
   const want = read(q.ans), fit = [e, tight].find(v => equal(v, want)); if (!fit) return { ok: false, why: q.miss.find(m => equal(read(m[0]), e))?.[1] || '' };
   if (q.form === 'tidy' && !isTidy(fit)) return { again: body.includes('(') ? 'Right so far, but there is still a bracket.' : 'The value is right. It can still be tidied up.' };
   const more = q.form === 'factor' && notFactored(fit, want); return more ? { again: more } : { ok: true, note: '' };
@@ -59,7 +62,7 @@ function judgePlot(q, pts) {
   const k = (y2 - y1) / (x2 - x1); return hits > 1 ? { ok: true, note: '' } : { ok: false, why: hits ? 'One of the two points is right, the other one is not yet.' : k === m ? 'The slope is right. Now look at the height at x = 0.' : '' };
 }
 const shown = (q, v) => q.form === 'dec' ? n(typeof v === 'number' ? v : v.n / v.d) : typeof v === 'number' && q.form !== 'low' && q.form !== 'frac' ? n(v) : val(toF(v));     // a decimal stays a decimal
-export const answerText = q => q.pick ? q.pick[q.ans] : q.type === 'plot' ? (q.plot.kind === 'line' ? [0, 1] : [0]).map(i => q.plot.kind === 'line' ? `(${i}, ${n(q.ans[0] * i + q.ans[1])})` : `(${q.ans.map(n).join(', ')})`).join(' and ') : q.fields ? q.fields.map((f, i) => `${f} = ${shown(q, q.ans[i])}`).join(q.any ? ' ' : ', ') : q.type ? q.ans : shown(q, q.ans);
+export const answerText = q => q.pick ? q.pick[q.ans] : q.type === 'plot' ? q.plot.kind === 'circle' ? `${q.ans[0]}°` : (q.plot.kind === 'line' ? [0, 1] : [0]).map(i => q.plot.kind === 'line' ? `(${i}, ${n(q.ans[0] * i + q.ans[1])})` : `(${q.ans.map(n).join(', ')})`).join(' and ') : q.fields ? q.fields.map((f, i) => `${f} = ${shown(q, q.ans[i])}`).join(q.any ? ' ' : ', ') : q.type ? q.ans : shown(q, q.ans);
 
 const draw = (host, [name, p]) => { host.hidden = false; V.mount(host, W => V[name](p, W), true); };
 const KEYS = ['7', '8', '9', '⌫', '4', '5', '6', '−', '1', '2', '3', '/', '0', '.'], KEYS_EXPR = ['7', '8', '9', '⌫', '4', '5', '6', '−', '1', '2', '3', '+', '0', '/'];

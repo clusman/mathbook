@@ -1,19 +1,19 @@
 // Expressions with letters: reading what was typed, comparing two of them, checking their form.
-// A node is { t, a, b }: n number · x letter · + - * / · ~ minus sign in front · ^ power (k) · r root
+// A node is { t, a, b }: n number · x letter · + - * / · ~ minus sign in front · ^ power (k) · r root. π is a letter with a fixed value.
 import { F, gcd } from './util.js';
 
-const norm = s => String(s).toLowerCase().replace(/\$/g, '').replace(/\{([^{}/]+)\/([^{}/]+)\}/g, '(($1)/($2))').replace(/[−–]/g, '-').replace(/[×·]/g, '*').replace(/[÷:]/g, '/').replace(/²/g, '^2').replace(/³/g, '^3').replace(/,/g, '.').replace(/\s+/g, '');
+const norm = s => String(s).toLowerCase().replace(/pi/g, 'π').replace(/\$/g, '').replace(/\{([^{}/]+)\/([^{}/]+)\}/g, '(($1)/($2))').replace(/[−–]/g, '-').replace(/[×·]/g, '*').replace(/[÷:]/g, '/').replace(/²/g, '^2').replace(/³/g, '^3').replace(/,/g, '.').replace(/\s+/g, '');
 const number = t => { const k = (t.split('.')[1] || '').length; return F(Number(t.replace('.', '')), 10 ** k); };
 
 // tight: in 1/2x the 2x belongs together, as many people write it
 export function read(text, tight = false) {
-  const s = norm(text), T = s.match(/\d+\.?\d*|\.\d+|[a-z]|[-+*/^()√]/g); if (!T || T.join('') !== s || s.length > 60) return null;
-  let i = 0; const stop = () => { throw new Error('unreadable'); }, starts = () => i < T.length && /^[\da-z.(√]/.test(T[i]);
+  const s = norm(text), T = s.match(/\d+\.?\d*|\.\d+|[a-zπ]|[-+*/^()√]/g); if (!T || T.join('') !== s || s.length > 60) return null;
+  let i = 0; const stop = () => { throw new Error('unreadable'); }, starts = () => i < T.length && /^[\da-zπ.(√]/.test(T[i]);
   const atom = () => {
     const t = T[i++]; if (t === undefined) stop();
     if (t === '(') { const e = sum(); if (T[i++] !== ')') stop(); return e; }
     if (t === '√') return { t: 'r', a: atom() };
-    return /^[\d.]/.test(t) ? { t: 'n', v: number(t) } : /^[a-z]$/.test(t) ? { t: 'x', v: t } : stop();
+    return /^[\d.]/.test(t) ? { t: 'n', v: number(t) } : /^[a-zπ]$/.test(t) ? { t: 'x', v: t } : stop();
   };
   const power = () => { const a = atom(); if (T[i] !== '^') return a; i++; return /^\d$/.test(T[i] || '') ? { t: '^', a, k: +T[i++] } : stop(); };
   const unary = () => T[i] === '-' ? (i++, { t: '~', a: unary() }) : power();
@@ -22,8 +22,8 @@ export function read(text, tight = false) {
   const sum = () => { if (T[i] === '+') i++; let a = prod(); while (T[i] === '+' || T[i] === '-') a = { t: T[i++], a, b: prod() }; return a; };
   try { const e = sum(); return i === T.length ? e : null; } catch { return null; }
 }
-export const letters = (e, out = new Set()) => { if (e.t === 'x') out.add(e.v); if (e.a) letters(e.a, out); if (e.b) letters(e.b, out); return out; };
-export const at = (e, env) => { const a = e.a && at(e.a, env), b = e.b && at(e.b, env); switch (e.t) { case 'n': return e.v.n / e.v.d; case 'x': return env[e.v]; case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b; case '~': return -a; case '^': return a ** e.k; default: return Math.sqrt(a); } };
+export const letters = (e, out = new Set()) => { if (e.t === 'x' && e.v !== 'π') out.add(e.v); if (e.a) letters(e.a, out); if (e.b) letters(e.b, out); return out; };
+export const at = (e, env) => { const a = e.a && at(e.a, env), b = e.b && at(e.b, env); switch (e.t) { case 'n': return e.v.n / e.v.d; case 'x': return e.v === 'π' ? Math.PI : env[e.v]; case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b; case '~': return -a; case '^': return a ** e.k; default: return Math.sqrt(a); } };
 
 // Two expressions are equal when they give the same at several points.
 const point = i => new Proxy({}, { get: (_, c) => .7 + (c.charCodeAt(0) * 7 + i * i * 11 + i * 5) % 23 / 1.9 });

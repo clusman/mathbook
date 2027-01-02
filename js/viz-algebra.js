@@ -128,7 +128,8 @@ export function mirror(p, W) {
 }
 
 // ---- coordinates. curves: [{ c: [square, x, number] or f: x → y, k: colour }], segs: [{ a: [x, y], b: [x, y], k }], pts: [{ x, y, c, t, open }]
-// hands: [{ x, y, c, label, set(x, y), by }], sq: one step is as long across as up, names: x and y stand at the axes
+// hands: [{ x, y, c, label, set(x, y), by }], sq: one step is as long across as up, names: x and y stand at the axes (or other texts: ['t', 'y'])
+// tx: a mark every so many steps across, ux: a unit behind those numbers, low: those numbers stand below the frame, circs: [{ x, y, r, k }]; by may be [across, up]
 // The path of a curve inside the frame; where it leaves the frame, the exact place is looked up.
 function trace(f, [x0, x1], [y0, y1], X, Y) {
   const inside = x => { const y = f(x); return y >= y0 - 1e-9 && y <= y1 + 1e-9; }, N = 240; let d = '', was = false, px = x0;
@@ -141,15 +142,17 @@ function trace(f, [x0, x1], [y0, y1], X, Y) {
 }
 export function plane(p, W) {
   const [x0, x1] = p.x, [y0, y1] = p.y, L = 34, Y0 = 12, w = Math.min(W - 48, p.wide || 420), h = p.sq ? w * (y1 - y0) / (x1 - x0) : p.h || 250, X = v => L + (v - x0) / (x1 - x0) * w, Y = v => Y0 + (y1 - v) / (y1 - y0) * h; let art = '';
-  const sx = nice(x1 - x0, w / 30), sy = nice(y1 - y0, h / 26), ax = clamp(0, y0, y1), ay = clamp(0, x0, x1);
-  for (let v = Math.ceil(x0 / sx) * sx; v <= x1; v += sx) { art += ln(X(v), Y0, X(v), Y0 + h, 'Sl thin'); if (v) art += T(X(v), Y(ax) + 17, n(v), 'dim sm'); }
+  const sx = p.tx || nice(x1 - x0, w / 30), sy = nice(y1 - y0, h / 26), ax = clamp(0, y0, y1), ay = clamp(0, x0, x1);
+  for (let v = Math.ceil(x0 / sx) * sx; v <= x1; v += sx) { art += ln(X(v), Y0, X(v), Y0 + h, 'Sl thin'); if (v) art += T(X(v), (p.low ? Y0 + h : Y(ax)) + 17, n(v) + (p.ux || ''), 'dim sm'); }
   for (let v = Math.ceil(y0 / sy) * sy; v <= y1; v += sy) { art += ln(L, Y(v), L + w, Y(v), 'Sl thin'); if (v) art += T(X(ay) - 7, Y(v) + 5, n(v), 'dim sm r'); }
   art += ln(L, Y(ax), L + w, Y(ax), 'Sk') + ln(X(ay), Y0, X(ay), Y0 + h, 'Sk');
-  if (p.names) art += T(L + w, Y(ax) - 9, 'x', 'bold r') + T(X(ay) + 9, Y0 + 11, 'y', 'bold l');
+  if (p.names) art += T(L + w, Y(ax) - 9, p.names[0] || 'x', 'bold r') + T(X(ay) + 9, Y0 + 11, p.names[1] || 'y', 'bold l');
+  for (const q of p.circs || []) art += `<ellipse cx="${r1(X(q.x))}" cy="${r1(Y(q.y))}" rx="${r1(q.r / (x1 - x0) * w)}" ry="${r1(q.r / (y1 - y0) * h)}" class="S${q.k}"/>`;
   for (const q of p.curves || []) { const d = trace(q.f || (x => (q.c[0] * x + q.c[1]) * x + q.c[2]), p.x, p.y, X, Y); if (d) art += `<path d="${d}" class="S${q.k} w3${q.dash ? ' dash' : ''}"/>`; }
   for (const q of p.segs || []) art += ln(X(q.a[0]), Y(q.a[1]), X(q.b[0]), Y(q.b[1]), 'S' + q.k);
   for (const q of p.pts || []) art += dot(X(q.x), Y(q.y), 7, q.open ? 'open' : 'F' + q.c) + (q.t ? T(clamp(X(q.x) + (q.dx ?? 0), L + 12, L + w - 12), Y(q.y) + (q.dy ?? -16), q.t, q.c + ' bold big') : '');
-  const hands = (p.hands || []).map((q, i) => ({ id: 'h' + i, c: q.c, label: q.label, val: q.val, x: X(q.x), y: Y(q.y), to: (x, y) => { const by = q.by || 1; q.set(Math.round(((x - L) / w * (x1 - x0) + x0) / by) * by, Math.round((y1 - (y - Y0) / h * (y1 - y0)) / by) * by); }, nudge: (dx, dy) => q.set(q.x + dx * (q.by || 1), q.y - dy * (q.by || 1)) }));
+  const size = (q, i) => [q.by || 1].flat()[i] ?? q.by ?? 1, step = (q, i, v) => Math.round(v / size(q, i)) * size(q, i);
+  const hands = (p.hands || []).map((q, i) => ({ id: 'h' + i, c: q.c, label: q.label, val: q.val, x: X(q.x), y: Y(q.y), to: (x, y) => q.set(step(q, 0, (x - L) / w * (x1 - x0) + x0), step(q, 1, y1 - (y - Y0) / h * (y1 - y0))), nudge: (dx, dy) => q.set(q.x + dx * size(q, 0), q.y - dy * size(q, 1)) }));
   return { w: L + w + 14, h: Y0 + h + 24, art, hands };
 }
 

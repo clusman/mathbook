@@ -7,6 +7,7 @@ import * as V from './js/pics.js';
 import * as pics1 from './js/viz.js';
 import * as pics2 from './js/viz-algebra.js';
 import * as pics3 from './js/viz-functions.js';
+import * as pics4 from './js/viz-trig.js';
 import { read, equal, isTidy, notFactored, relation, letters } from './js/expr.js';
 import { STAGES } from './js/stages.js';
 import { make, judge, answerText } from './js/quiz.js';
@@ -117,15 +118,71 @@ function solveFn(q) {
   if (/in power adds/.test(ask)) return near(a, 10 * Math.log10(N[2])); if (/in the signal/.test(ask)) return near(a, 6 * Math.log2(N[2])); if (/^Something doubles/.test(ask)) return near(a, N[0] * Math.log2(N[1]));
   return near(al(t) + 10, a + 10);
 }
-const PAD = [...'0123456789−/+()²√<>≤≥ '], canType = q => { const list = new Set([...'0123456789−', ...(q.type === 'expr' ? '+/' : '/.'), ...q.keys.join('')]); return [...q.ans.replace(/\$/g, '').replace(/\{([^{}/]+)\/([^{}/]+)\}/g, '($1)/($2)').replace(/\^2/g, '²').replace(/\s/g, '').replace(/\((\w)\)/g, '$1')].every(c => list.has(c) || ('()'.includes(c) && list.has('('))); };
+// ---- Trigonometry. Everything counts in degrees: ° does nothing, and π next to an angle is 180.
+const clear = s => s.replace(/\[[abc]\|(.*?)\]/g, '$1').replace(/[$*]{2}/g, '').replace(/\$/g, '').replace(/[\u202f]/g, ''), FN = { sin: v => Math.sin(v * Math.PI / 180), cos: v => Math.cos(v * Math.PI / 180), tan: v => Math.tan(v * Math.PI / 180), arcsin: v => Math.asin(v) * 180 / Math.PI, arccos: v => Math.acos(v) * 180 / Math.PI, arctan: v => Math.atan(v) * 180 / Math.PI };
+function tv(text, e = {}) {
+  let s = clear(text); while (/\{([^{}/]+)\/([^{}/]+)\}/.test(s)) s = s.replace(/\{([^{}/]+)\/([^{}/]+)\}/g, '(($1):($2))'); const PI = e.PI || (/sin|cos|tan|°/.test(s) ? 180 : Math.PI);
+  const T = s.replace(/−/g, '-').match(/arcsin|arccos|arctan|sin|cos|tan|\d+\.?\d*|[a-zA-Z]+|[θαβπ]|\S/g) || []; let i = 0; const stop = m => { throw new Error(`cannot read ${text}: ${m || T[i]}`); };
+  const sum = () => { let v = prod(); while (T[i] === '+' || T[i] === '-') v = T[i++] === '+' ? v + prod() : v - prod(); return v; }, prod = () => { let v = sign(); while (/^[×÷:]$/.test(T[i] || '')) v = T[i++] === '×' ? v * sign() : v / sign(); return v; }, sign = () => T[i] === '-' ? (i++, -sign()) : side();
+  const next = () => T[i] !== undefined && /^([\d(√θαβπ]|arc|sin|cos|tan|[a-z]$)/.test(T[i]), side = () => { let v = pow(); while (next()) v *= pow(); return v; }, pow = () => { const v = atom(); return T[i] === '^' ? (i++, v ** +T[i++]) : v; };
+  const atom = () => { const t = T[i++]; if (t in FN) { const k = T[i] === '^' ? (i++, +T[i++]) : 1; return FN[t](T[i] === '-' ? sign() : side()) ** k; } if (/^\d/.test(t)) { if (T[i] === '°') i++; return +t; } if (t === '(') { const v = sum(); if (T[i++] !== ')') stop('bracket'); return v; } if (t === '√') return Math.sqrt(atom()); if (t === 'π') return PI; if (t in e) { if (T[i] === '°') i++; return e[t]; } return stop(t); };
+  const v = sum(); if (i < T.length) stop(); return v;
+}
+const close = (a, b, d = 1e-7) => Math.abs(a - b) <= d, turn = d => (d % 360 + 360) % 360, sizes = P => { const d = (i, j) => Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]), side = [d(0, 1), d(1, 2), d(2, 0)], ang = [0, 1, 2].map(i => { const [o, l, r] = [side[(i + 1) % 3], side[i], side[(i + 2) % 3]]; return Math.acos((l * l + r * r - o * o) / 2 / l / r) * 180 / Math.PI; }); return { side, ang, area: side[0] * side[2] * Math.sin(ang[0] * Math.PI / 180) / 2 }; };
+// Measures a drawn triangle: do its texts fit what is drawn, and how large is what is asked for?
+function drawn([name, p]) {
+  const P = name === 'tri' ? [[0, 0], [p.x, 0], [p.x, p.y]] : name === 'anytri' ? [[0, 0], [p.b, 0], [p.a * FN.cos(p.C), p.a * FN.sin(p.C)]] : p.P, side = name === 'tri' ? [p.lx, p.ly, p.lr] : name === 'anytri' ? [p.lb, p.lc, p.la] : p.side || [], corner = name === 'tri' ? [p.ang, '', p.top] : name === 'anytri' ? [p.lC, p.lA, p.lB] : p.corner || [], m = sizes(P), val = t => /^√?\d/.test(t || '') ? t[0] === '√' ? Math.sqrt(+t.slice(1)) : parseFloat(t.replace(/\u202f/g, '')) : null;
+  const known = side.map(val), i = known.findIndex(v => v !== null), u = i < 0 ? 1 : known[i] / m.side[i], off = .012 * Math.max(...m.side) * u; known.forEach((v, j) => { if (v !== null && !close(v, m.side[j] * u, off)) throw new Error(`the picture shows ${m.side[j] * u}, the text says ${v}`); }); corner.forEach((t, j) => { const v = val(t); if (v !== null && !close(v, m.ang[j], .6)) throw new Error(`the angle is drawn as ${m.ang[j]}, the text says ${v}`); });
+  const q = side.indexOf('?'), w = corner.findIndex(t => t === 'θ' || t === '?'); return { u, side: m.side.map(v => v * u), text: side, corner, area: m.area * u * u, ang: m.ang, want: q >= 0 ? m.side[q] * u : w >= 0 ? m.ang[w] : NaN, theta: m.ang[w] };
+}
+const SHAPES = ['tri', 'anytri', 'shape'], top = f => Math.max(...Array.from({ length: 1441 }, (_, i) => f(i / 4))), low2 = f => -top(x => -f(x)), alike = (f, g) => [0, 7, 31, 88, 139, 222, 305, 360].every(x => close(f(x), g(x))), sides = { 'opposite': 'o', 'adjacent': 'd', 'long side': 'l' }, PART = { sin: ['opposite', 'long side'], cos: ['adjacent', 'long side'], tan: ['opposite', 'adjacent'] };
+// "a = b = c" in a solution or a lesson: both sides of every sign have to be worth the same.
+function chain(line) { const t = clear(line).replace(/^.*?: /, '').replace(/[.,;:]$/, '').split(/ (=|≈) /), v = t.map((s, i) => { if (i % 2) return s; try { return tv(s, /°/.test(line) ? { PI: 180 } : {}); } catch { return null; } }); for (let i = 1; i < t.length; i += 2) if (v[i - 1] !== null && v[i + 1] !== null && !close(v[i - 1], v[i + 1], v[i] === '≈' ? .051 + .025 * Math.abs(v[i + 1]) : 1e-6 * Math.max(1, Math.abs(v[i + 1])))) return `${t[i - 1]} ${t[i]} ${t[i + 1]}`; return ''; }
+function solveTrig(q) {
+  const ask = clear(q.ask || ''), t = clear(q.q), a = Array.isArray(q.ans) ? q.ans.map(num) : typeof q.ans === 'object' ? num(q.ans) : q.ans, all = ask + ' ' + t, N = (all.match(/[−]?\d+(\.\d+)?/g) || []).map(v => +v.replace('−', '-')), P = points(all), rows = t.split('\n'), rule = /^y = /.test(t) ? x => tv(t.slice(4), { x }) : null, f = rule || q.show?.[1].curves?.[0].f, only = ok => q.pick.every((p, i) => ok(clear(p)) === (i === q.ans));
+  for (const s of q.how) if (chain(s)) throw new Error('not equal: ' + chain(s)); const d = q.show && SHAPES.includes(q.show[0]) && drawn(q.show); if (q.pic && SHAPES.includes(q.pic[0])) drawn(q.pic);
+  const fits = v => close(v, a, q.near || 1e-7) && (!q.near || judge(q, v.toFixed(3)).ok), same = (v, w = a) => close(v, w, 1e-7), exactly = v => close(tv(a, { PI: Math.PI }), v), at = (x, y) => same(x, a[0]) && same(y, a[1]), given = k => { const m = ask.match(new RegExp(`${k} θ = ([−\\d]+(?:\\.\\d+)?|−?\\{[^}]+\\})`)); return tv(m[1]); }; let m;
+  if (/^How many degrees is that/.test(ask)) return same(360 * tv(t.split(' of ')[0])); if (/^Two angles of a triangle/.test(ask)) return same(180 - N[0] - N[1]);
+  if (/^Turn the point to/.test(ask)) return a[0] === turn(tv(t)); if (/is the same place\?$/.test(ask)) return a === turn(tv(t)); if (/^In radians/.test(ask)) return exactly(tv(t) / 180 * Math.PI); if (/^In degrees/.test(ask)) return same(tv(t, { PI: 180 }));
+  if (/^(Two sides of this triangle|How long is the (long|missing) side)/.test(ask)) return same(d.want); if (/^The minute hand/.test(ask)) return same(N[0] * 6); if (/^The hour hand/.test(ask)) return same(N[0] * 30); if (/^A wheel in a game/.test(ask)) return same(N[0] * N[1]);
+  if (m = ask.match(/^A circle has the radius (\d+)\. An angle of ([\d.]+)(°| radians)/)) return m[3] === '°' ? exactly(m[1] * m[2] * Math.PI / 180) : same(m[1] * m[2]); if (/^A shape has/.test(ask)) return same((N[0] - 2) * 180 / N[0]); if (/^A wheel turns/.test(ask)) return exactly(N[0] * 2 * Math.PI / (/minute/.test(ask) ? 60 : 1));
+  if (/^The short sides are/.test(ask)) return /square/.test(t) ? same(N[0] ** 2 + N[1] ** 2) : exactly(Math.hypot(N[0], N[1])); if (/^How far is it from/.test(ask)) return same(Math.hypot(P[0][0] - P[1][0], P[0][1] - P[1][1])); if (/^A triangle with these/.test(ask)) { const [x, y, z] = N.sort((p, q) => p - q); return (x * x + y * y === z * z) === (q.pick[a] === 'Yes') && x + y > z; }
+  if (/^The long side is \d+, one/.test(ask)) return exactly(Math.sqrt(N[0] ** 2 - N[1] ** 2)); if (/^A point in space/.test(ask)) return same(Math.hypot(...N.slice(3))); if (/^You are at .* You can reach/.test(ask)) return (Math.hypot(P[0][0] - P[1][0], P[0][1] - P[1][1]) <= N[4] + 1e-9) === (q.pick[a] === 'Yes');
+  if (/^Keep the direction/.test(ask)) return same(Math.hypot(...a), 1) && same(a[0] * P[0][1], a[1] * P[0][0]) && a[0] * P[0][0] > 0; if (/^A field is/.test(ask)) return same(N[0] + N[1] - Math.hypot(N[0], N[1]));
+  if (/^Look from the corner/.test(ask)) return same(FN[t.split(' ')[0]](d.theta)) && d.text.every(Boolean); if (m = ask.match(/^Which one is (...) θ/)) { const e = Object.fromEntries(d.text.map((s, i) => [s, d.side[i]])); return only(p => close(tv(p, e), FN[m[1]](d.theta))); }
+  if (m = ask.match(/^(...) θ = ([\d.]+)\. The (.+?)(?: side)? is ([\d.]+)\.$/)) { const name = s => s === 'long' ? 'long side' : s, [p, r] = PART[m[1]], have = name(m[3]), want = t.match(/How long is the (long side|\w+)/)[1]; return have === r && want === p ? same(m[2] * m[4]) : have === p && want === r && same(m[4] / m[2]); }
+  if (/^sin \d+° [≈=] [\d.]+, cos/.test(ask) || /^You lie on/.test(ask)) { for (const [, g, x, v] of ask.matchAll(/(sin|cos|tan) (\d+)° [=≈] ([\d.]+)/g)) if (!close(FN[g](+x), +v, .0051)) return false; return fits(d ? d.want : N[0] * FN.tan(N[1])); }
+  if (/^(Write the exact|This angle is in)/.test(ask)) return close(tv(a), tv(t)); if (/^A ball is thrown/.test(ask)) return at(N[0] * N[1], N[0] * N[2]) && same(N[1] ** 2 + N[2] ** 2, 1);
+  if (m = ask.match(/^(sin|cos) θ = (.+), and θ is between (\d+)° and (\d+)°/)) { const v = tv(m[2]), x = Array.from({ length: 2 }, (_, i) => m[1] === 'sin' ? [FN.arcsin(v), 180 - FN.arcsin(v)][i] : [FN.arccos(v), -FN.arccos(v)][i]).map(turn).find(x => x > +m[3] && x < +m[4]); return same(FN[t.split(' ')[0]](x)); }
+  if (m = t.match(/^How long is the (opposite|adjacent) side, exactly/)) return exactly(N[0] * (m[1] === 'opposite' ? FN.sin : FN.cos)(N[1])); if (/^Is it positive/.test(ask)) return tv(t) > 0 === (q.pick[a] === 'Positive') && Math.abs(tv(t)) > .01; if (/^On the unit circle/.test(ask)) return fits(tv(t));
+  if (/^Drag the point to where/.test(ask)) return rows.every(r => { const [l, v] = r.split(' = '); return close(tv(l, { θ: a[0] }), tv(v)); }) && rows.length === 2; if (/belongs there/.test(ask)) { const [l, r] = t.split(' = '), hi = /360/.test(ask) ? 360 : 90; return close(tv(l), tv(r.replace('?', `${a}°`))) && a >= 0 && a < hi && (hi === 90 || l !== r.replace('?', `${a}°`)); }
+  if (/^Which two angles/.test(ask)) { const [l, r] = t.split(' = '); return a[0] !== a[1] && a.every(x => x >= 0 && x < 360 && close(tv(l, { θ: x }), tv(r))); } if (/^A moon/.test(ask)) { const [c, s] = [given('cos'), given('sin')]; return same(c * c + s * s, 1) && at(P[0][0] + N[2] * c, P[0][1] + N[2] * s); }
+  if (/enemies stand/.test(ask)) return same(turn(360 / N[0] * (N[4] - 1)));
+  if (/^What is the highest|^What is the amplitude/.test(ask)) return same(top(f)); if (/^How many degrees is one wave/.test(ask)) return alike(f, x => f(x + a)) && ![2, 3, 5].some(k => alike(f, x => f(x + a / k))); if (/^Drag the point until/.test(ask)) return alike(f, x => a[1] * FN.sin(90 * x / a[0]));
+  if (/^The rule is y/.test(ask)) return alike(f, x => a[0] * FN.sin(a[1] * x)); if (/^Between which/.test(ask)) return at(top(f), low2(f)); if (/^One wave takes/.test(ask)) return same(1 / N[0]); if (/^A tone has/.test(ask)) return same(1000 / N[0]); if (/^At how many degrees is the first top/.test(ask)) return same(f(a), top(f)) && [.2, .5, .9].every(k => f(a * k) < f(a) - .001);
+  if (/^t is the time/.test(ask)) return same(tv(t.match(/\((.+) × t\)/)[1], { PI: 180 }) / 360); if (/^Where between .* top/.test(ask)) return same(f(a), top(f)) && a >= 0 && a <= 360; if (/^A wave is built/.test(ask)) return same(a[1] - a[0], N[0]) && same(a[1] + a[0], N[1]); if (/^A tone of .* arrives/.test(ask)) return same(N[1] / (1000 / N[0]) * 360);
+  if (/^Which angle between 0° and 90° is that|^What does a calculator/.test(ask)) return close(tv(t), a); if (/^How do you find the angle/.test(ask)) return only(p => close(tv(p), d.theta)) && d.text.filter(Boolean).length === 2; if (/ and (sin|cos) \d+° [≈=]/.test(ask)) return fits(tv(t));
+  if (/^How many degrees does θ/.test(ask)) return close(d.theta, a, 1e-5); if (m = ask.match(/^(sin|cos) θ [=≈] ([−\d.]+)\. The calculator says θ ≈ (\d+)°/)) return close(FN[m[1]](a), FN[m[1]](+m[3])) && close(FN[m[1]](a), +m[2].replace('−', '-'), .0051) && a !== +m[3] && a >= 0 && a < 360;
+  if (/^In which direction/.test(ask)) return same(turn(Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) * 180 / Math.PI)); if (m = ask.match(/^The target is (\d+) to the (right|left) and (\d+) (up|down)/)) return fits(turn(Math.atan2(m[3] * (m[4] === 'up' ? 1 : -1), m[1] * (m[2] === 'right' ? 1 : -1)) * 180 / Math.PI)); if (/^You look in the direction/.test(ask)) return turn(N[0] + a) === N[1] && Math.abs(a) < 180 && a !== 0;
+  if (/^Which rule finds/.test(ask)) { const k = d.text.map((s, i) => [/^\d/.test(s || ''), /^\d/.test(d.corner[(i + 2) % 3] || '')]), pair = k.some(([s, w]) => s && w), i = d.text.indexOf('?'); return (pair && (i < 0 ? k.some(([s, w]) => s && !w) : k[i][1])) === (q.pick[a] === 'Sine rule'); }
+  if (/^Side a = .* sin B =/.test(ask)) return same(N[0] / N[1] * N[2]); if (/^Side a = /.test(ask)) return same(N[2] / N[0] * N[1]); if (/^How large is the area\?$/.test(ask)) return same(d.area);
+  if (/^Two sides are/.test(ask)) { const sq = N[0] ** 2 + N[1] ** 2 - 2 * N[0] * N[1] * FN.cos(N[2]); return /square/.test(t) ? same(sq) : exactly(N[0] * N[1] * FN.sin(N[2]) / 2); } if (/^Angle A/.test(ask)) return exactly(N[2] / FN.sin(N[0]) * FN.sin(N[1]));
+  if (/^(Two drones|From where you stand|A robot arm)/.test(ask)) { const C = +all.match(/(\d+)°/)[1], [x, y] = [...all.matchAll(/(\d+)\u00a0c?m/g)].map(k => +k[1]); return same(Math.sqrt(x * x + y * y - 2 * x * y * FN.cos(C))); }
+  if (/^(sin|cos)\^2 θ = /.test(ask)) return same(a + N[1], 1) && ask.slice(0, 3) !== t.slice(0, 3); if (/^sin θ = .* and cos θ = /.test(ask)) { const x = Math.atan2(given('sin'), given('cos')) * 180 / Math.PI; return same(given('sin') ** 2 + given('cos') ** 2, 1) && close(tv(t, { θ: x }), a) && (!/2θ = /.test(ask) || close(tv(ask.split('2θ = ')[1], { θ: x }), a)); }
+  if (/^What is the same/.test(ask)) return only(p => [13, 52, 111, 200, 297].every(x => close(tv(p, { x }), tv(t, { x })))); if (/^This is the same number/.test(ask)) return [13, 52, 111, 200].every(x => close(tv(t, { x }), a));
+  if (/^Turn this point/.test(ask)) { const w = /angle with/.test(ask), x = w ? 0 : tv(ask.match(/by (\S+)/)[1]), [c, s] = w ? [given('cos'), given('sin')] : [FN.cos(x), FN.sin(x)], [X, Y] = P[P.length - 1]; return same(c * c + s * s, 1) && at(X * c - Y * s, X * s + Y * c); }
+  if (m = ask.match(/^(sin|cos) θ = ([\d.]+)\. cos 2θ = (.+)$/)) { const x = FN['arc' + m[1]](+m[2]); return close(FN.cos(2 * x), a) && close(tv(m[3], { θ: x }), a); } if (/multiplied by itself/.test(ask)) return same(2 * +ask.match(/(\d+)\u00a0Hz/)[1]); if (/^What is sin\^2/.test(t)) return same((1 - N[N.length - 1]) / 2);
+  return !ask && close(tv(t), a);
+}
+const PAD = [...'0123456789−/+()²√<>≤≥ '], canType = q => { const list = new Set([...'0123456789−', ...(q.type === 'expr' ? '+/' : '/.'), ...q.keys.join('')]); return [...q.ans.replace(/\$/g, '').replace(/\{([^{}/]+)\/([^{}/]+)\}/g, (_, a, b) => /^[\dπ]+$/.test(a + b) ? a + '/' + b : `(${a})/(${b})`).replace(/\^2/g, '²').replace(/\s/g, '').replace(/\((\w)\)/g, '$1')].every(c => list.has(c) || ('()'.includes(c) && list.has('('))); };
 // ?stage=algebra checks one stage only, ?stage=algebra&part=2/3 one third of it: open several at once to be done sooner.
-const args = new URLSearchParams(location.search), only = args.get('stage'), [part, of] = (args.get('part') || '1/1').split('/').map(Number), HOW = { numbers: solve, algebra: solveAlg, functions: solveFn }, solver = Object.fromEntries(STAGES.flatMap(s => (s.lessons || []).map(l => [l.id, HOW[s.id]]))), LESSONS = STAGES.filter(s => !only || s.id === only).flatMap(s => s.lessons || []).filter((_, i) => i % of === part - 1), seen = {};
+const args = new URLSearchParams(location.search), only = args.get('stage'), [part, of] = (args.get('part') || '1/1').split('/').map(Number), HOW = { numbers: solve, algebra: solveAlg, functions: solveFn, trig: solveTrig }, solver = Object.fromEntries(STAGES.flatMap(s => (s.lessons || []).map(l => [l.id, HOW[s.id]]))), LESSONS = STAGES.filter(s => !only || s.id === only).flatMap(s => s.lessons || []).filter((_, i) => i % of === part - 1), seen = {};
 const bad = s => /undefined|NaN|Infinity|null|\[object/.test(s);
 function picture(f, where, hands) {
   for (const W of [300, 343, 560, 800]) {
     let p; try { p = f(W); } catch (e) { ok(false, where + ': picture breaks', e.message); return; }
     ok(!bad(p.art) && p.h > 20 && p.h < 480, where + ': picture is broken', `h ${p.h} ` + p.art.match(/.{30}(undefined|NaN|Infinity).{20}/)?.[0]);
-    ok((p.w || W) <= W + .5, where + ': picture is too wide', `${p.w} > ${W}`);
+    ok(!/class="[SFT](?![a-z]?[ "])/.test(p.art), where + ': unknown colour', p.art.match(/class="[SFT](?![a-z]?[ "])[^"]*/)?.[0]); ok((p.w || W) <= W + .5, where + ': picture is too wide', `${p.w} > ${W}`);
     const box = [...p.art.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)"/g)]; ok(box.every(b => +b[1] >= -1 && +b[1] + +b[3] <= (p.w || W) + 1), where + ': a box sticks out', W);
     for (const h of hands ? p.hands || [] : []) ok(h.x >= 0 && h.x <= (p.w || W) + 1 && h.y >= 0 && h.y <= p.h, where + ': a handle sticks out', `${h.id} ${h.x} ${h.y} of ${p.w || W} ${p.h}`);
   }
@@ -170,7 +227,7 @@ for (const l of LESSONS) {
   // explanation steps: every control pushed to both ends and around at random
   l.steps.forEach((st, i) => {
     const where = `${l.id} step ${i + 1}`, s = structuredClone(st.s || {}); let asked = false;
-    const check = () => { textOk(st.say(s), where); if (st.game) return; let sets = []; const set = p => { Object.assign(s, p); st.fix?.(s); asked = true; }; picture(W => st.draw(s, set)(W), where, true); };
+    const check = () => { textOk(st.say(s), where); if (solver[l.id] === solveTrig) for (const r of st.say(s).split('\n')) ok(!chain(r), where + ': not equal', chain(r)); if (st.game) return; let sets = []; const set = p => { Object.assign(s, p); st.fix?.(s); asked = true; }; picture(W => st.draw(s, set)(W), where, true); };
     const set = p => { Object.assign(s, p); st.fix?.(s); check(); };
     st.fix?.(s); check(); ok(!st.try || !st.try[1](s), where + ': task is done from the start');
     if (st.game) { st.game.forEach((text, k) => { let t = tokens(text), guard = 0; while (t.length > 1 && guard++ < 9) { const j = t.findIndex((x, z) => isOp(x) && !blocked(t, z)), r = st.tap({ ...s, ts: t, i: k, done: 0 }, j); ok(r.ts, where + ': tap game stuck', text); t = r.ts; } ok(t.length === 1 && t[0] === ev(text), where + ': tap game result', text); }); return; }
@@ -186,8 +243,10 @@ for (const l of LESSONS) {
   textOk(l.use, l.id + ' use');
 }
 
+// progress is kept by the topic's id: no two topics may share one
+{ const ids = STAGES.flatMap(s => s.lessons || []).map(l => l.id); ok(new Set(ids).size === ids.length, 'topic id used twice', ids.filter((x, i) => ids.indexOf(x) < i).join()); }
 // every picture is reachable by its name: two files must not use the same one
-for (const file of [pics1, pics2, pics3]) for (const [k, f] of Object.entries(file)) ok(V[k] === f, 'picture name used twice: ' + k);
+for (const file of [pics1, pics2, pics3, pics4]) for (const [k, f] of Object.entries(file)) ok(V[k] === f, 'picture name used twice: ' + k);
 
 // typing
 for (const [t, v] of [['12', 12], ['-3', -3], ['−3', -3], ['0,5', .5], ['.5', .5], ['3/4', .75], [' 3 / 4 ', .75], ['1 1/2', 1.5], ['-1 1/2', -1.5], ['12 000', 12000], ['+7', 7], ['6/8', .75]]) ok(parse(t) && near(num(parse(t)), v), 'parse ' + t, JSON.stringify(parse(t)));
@@ -204,6 +263,9 @@ for (const t of ['', '3x+', '(x+1', 'x)', '2**x', '3x=5', 'x^y', '+-', 'x+1)(', 
 for (const [t, y] of [['3x+5', 1], ['5+3x', 1], ['-x', 1], ['x^2+2x-1', 1], ['x/2+1', 1], ['3x+2+1', 0], ['2x+x', 0], ['2*3x', 0], ['3(x+1)', 0], ['x*x', 0], ['x+0', 0], ['7', 1]]) ok(isTidy(read(t)) === !!y, 'tidy ' + t);
 for (const [t, w, y] of [['3(2x+3)', '3(2x+3)', 1], ['(2x+3)*3', '3(2x+3)', 1], ['6x+9', '3(2x+3)', 0], ['x(6x+9)', '3x(2x+3)', 0], ['(x+2)(x+3)', '(x+2)(x+3)', 1], ['(x+3)(x+3)', '(x+3)^2', 1], ['(2x+4)(x+3)', '2(x+2)(x+3)', 0], ['6(x+1.5)', '3(2x+3)', 0], ['-3(2-x)', '3(x−2)', 1]]) ok(!notFactored(read(t), read(w)) === !!y, 'factored ' + t, notFactored(read(t), read(w)));
 for (const [t, w] of [['x<4', 'x < 4'], ['4>x', 'x < 4'], ['x >= -2', 'x ≥ −2'], ['-2 <= x', 'x ≥ −2'], ['x=<1/2', 'x ≤ 0.5']]) { const a = relation(t), b = relation(w); ok(a && b && a.op === b.op && same(a.v, b.v), 'relation ' + t, JSON.stringify(a)); }
+for (const [t, v] of [['sin 30°', .5], ['{√(3)/2} × 2', Math.sqrt(3)], ['cos {2π/3}', -.5], ['sin^2 x + cos^2 x', 1], ['−{π/2}', -Math.PI / 2], ['arctan 1', 45], ['2 × sin(3(x − 10°)) − 1', 1]]) ok(close(tv(t, { x: 40 }), v), 'test reads ' + t, tv(t, { x: 40 }));
+ok(chain('{1/2} × 6 = **4**') && !chain('{1/2} × 6 = **3**') && chain('sin 30° ≈ 0.87'), 'test finds wrong steps');
+for (const [a, b] of [['2π/3', '{2π/3}'], ['2/3 pi', '{2π/3}'], ['√(3)/2', '{√(3)/2}'], ['√3/2', '{√(3)/2}'], ['0.5√(3)', '{√(3)/2}'], ['1/√(2)', '{√(2)/2}']]) ok(same2(a, b), 'equal: ' + a, b);
 for (const t of ['x', 'x<', '<3', 'x<y', '2x<4', 'x=3', '1<x<3', '']) ok(relation(t) === null, 'relation should refuse ' + t);
 { const q = { type: 'expr', form: 'tidy', keys: ['x'], ans: '5x + 6', miss: [['11x', 'kinds']] }; ok(judge(q, '6+5x').ok && judge(q, '3x+2x+6').again && judge(q, '11x').why === 'kinds' && judge(q, 'x5+6').again && judge(q, '5y+6').again && judge(q, '5x+').again && judge(q, '5x+7').ok === false, 'judge expr'); }
 { const q = { type: 'expr', target: 'x', keys: ['y', '(', ')', '/'], ans: '{y − 5/3}', miss: [] }; ok(judge(q, '(y-5)/3').ok && judge(q, 'x=(y-5)/3').ok && judge(q, 'y-5/3').ok === false && judge(q, '(x-5)/3').again, 'judge formula'); }

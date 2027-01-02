@@ -1,6 +1,6 @@
 // Offline cache (app shell). Network-first so updates show up; cache when offline.
-const PREFIX = 'mathbook-', VERSION = PREFIX + 'v4';
-const FILES = ['./', 'index.html', 'css/style.css', 'js/algebra.js', 'js/app.js', 'js/expr.js', 'js/functions.js', 'js/kit.js', 'js/map.js', 'js/numbers.js', 'js/pics.js', 'js/progress.js', 'js/quiz.js', 'js/stages.js', 'js/util.js', 'js/viz-algebra.js', 'js/viz-functions.js', 'js/viz.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const PREFIX = 'mathbook-', VERSION = PREFIX + 'v5';
+const FILES = ['./', 'index.html', 'css/style.css', 'js/algebra.js', 'js/app.js', 'js/expr.js', 'js/functions.js', 'js/kit.js', 'js/map.js', 'js/numbers.js', 'js/pics.js', 'js/progress.js', 'js/quiz.js', 'js/stages.js', 'js/trig.js', 'js/util.js', 'js/viz-algebra.js', 'js/viz-functions.js', 'js/viz-trig.js', 'js/viz.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
